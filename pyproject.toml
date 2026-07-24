@@ -1,0 +1,37 @@
+[project]
+name = "simplesubgen"
+version = "0.1.0"
+description = "Offline AI subtitle generator for media libraries."
+readme = "README.md"
+requires-python = ">=3.12"
+
+dependencies = [
+    "typer",
+    "rich",
+    "pydantic",
+    "pyyaml",
+    "watchdog",
+    "sqlalchemy",
+    "faster-whisper",
+    "pysubs2",
+    "argostranslate",
+]
+
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-cov",
+    "ruff",
+]
+
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+
+[tool.pytest.ini_options]
+testpaths = [
+    "tests"
+]

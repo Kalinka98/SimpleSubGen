@@ -1,0 +1,23 @@
+# SimpleSubGen configuration
+
+media:
+  movies_path: /movies
+  tvshows_path: /tvshows
+
+whisper:
+  model: large-v3
+  device: cuda
+
+languages:
+  targets:
+    - en
+
+workers:
+  count: 1
+
+database:
+  path: ./simplesubgen.db
+
+output:
+  subtitle_format: srt
+  filename_suffix: ai
