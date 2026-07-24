@@ -1,3 +1,12 @@
+from datetime import datetime
+
+from database.constants import (
+    COMPLETED,
+    FAILED,
+    PENDING,
+    PROCESSING,
+    SKIPPED,
+)
 from database.models import SubtitleJob
 
 
@@ -15,7 +24,7 @@ class QueueManager:
 
             job = SubtitleJob(
                 filepath=filepath,
-                status="pending",
+                status=PENDING,
             )
 
             session.add(job)
@@ -26,12 +35,12 @@ class QueueManager:
     def get_next_job(self):
 
         with self.session_factory() as session:
-            job = session.query(SubtitleJob).filter(SubtitleJob.status == "pending").first()
+            job = session.query(SubtitleJob).filter(SubtitleJob.status == PENDING).first()
 
             if not job:
                 return None
 
-            job.status = "processing"
+            job.status = PROCESSING
             session.commit()
 
             return job
@@ -45,7 +54,7 @@ class QueueManager:
             )
 
             if job:
-                job.status = "completed"
+                job.status = COMPLETED
                 session.commit()
 
     def fail(
@@ -61,6 +70,25 @@ class QueueManager:
             )
 
             if job:
-                job.status = "failed"
+                job.status = FAILED
                 job.error = error
+                session.commit()
+
+    def skip(
+        self,
+        job_id: int,
+        reason: str,
+    ):
+
+        with self.session_factory() as session:
+            job = session.get(
+                SubtitleJob,
+                job_id,
+            )
+
+            if job:
+                job.status = SKIPPED
+                job.skip_reason = reason
+                job.updated_at = datetime.now()
+
                 session.commit()
