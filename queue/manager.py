@@ -14,12 +14,24 @@ class QueueManager:
     def __init__(self, session_factory):
         self.session_factory = session_factory
 
-    def add_file(self, filepath: str):
+    def add_file(
+        self,
+        filepath: str,
+    ):
 
         with self.session_factory() as session:
             existing = session.query(SubtitleJob).filter(SubtitleJob.filepath == filepath).first()
 
             if existing:
+                if existing.status == FAILED:
+                    existing.status = PENDING
+                    existing.error = None
+                    existing.updated_at = datetime.now()
+
+                    session.commit()
+
+                    return existing
+
                 return existing
 
             job = SubtitleJob(
@@ -41,6 +53,7 @@ class QueueManager:
                 return None
 
             job.status = PROCESSING
+            job.attempts += 1
             session.commit()
 
             return job
@@ -55,6 +68,8 @@ class QueueManager:
 
             if job:
                 job.status = COMPLETED
+                job.completed_at = datetime.now()
+                job.updated_at = datetime.now()
                 session.commit()
 
     def fail(
@@ -71,6 +86,7 @@ class QueueManager:
 
             if job:
                 job.status = FAILED
+                job.updated_at = datetime.now()
                 job.error = error
                 session.commit()
 
@@ -86,9 +102,17 @@ class QueueManager:
                 job_id,
             )
 
-            if job:
-                job.status = SKIPPED
-                job.skip_reason = reason
-                job.updated_at = datetime.now()
+            if not job:
+                return
 
-                session.commit()
+            if job.status in (
+                COMPLETED,
+                SKIPPED,
+            ):
+                return
+
+            job.status = SKIPPED
+            job.skip_reason = reason
+            job.updated_at = datetime.now()
+
+            session.commit()

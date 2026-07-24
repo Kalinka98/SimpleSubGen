@@ -18,6 +18,8 @@ class SubtitleJob(Base):
 
     status: Mapped[str] = mapped_column(default=PENDING)
 
+    attempts: Mapped[int] = mapped_column(default=0)
+
     created_at: Mapped[datetime] = mapped_column(default=datetime.now())
 
     started_at: Mapped[datetime | None]

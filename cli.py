@@ -6,6 +6,7 @@ from rich.console import Console
 
 from config.loader import load_config
 from database.connection import create_database
+from scanner.scanner import MediaScanner
 
 app = typer.Typer(
     name="simplesubgen",
@@ -40,6 +41,18 @@ def main():
     console.print("\nReady.")
 
     queue = QueueManager(Session)
+
+    scanner = MediaScanner(queue, config.languages.targets, config.output.subtitle_suffix)
+
+    with console.status(
+        "[bold green]Scanning media folders...",
+        spinner="dots",
+    ):
+        scanner.scan_folder(config.media.movies_path)
+
+        scanner.scan_folder(config.media.tvshows_path)
+
+    console.print("✓ Scan complete")
 
     while True:
         time.sleep(60)
