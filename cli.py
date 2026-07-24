@@ -5,8 +5,10 @@ import typer
 from rich.console import Console
 
 from config.loader import load_config
+from core.logger import logger
 from database.connection import create_database
 from scanner.scanner import MediaScanner
+from workers.runner import Runner
 
 app = typer.Typer(
     name="simplesubgen",
@@ -19,26 +21,25 @@ console = Console()
 @app.callback(invoke_without_command=True)
 def main():
 
-    console.print("[bold green]SimpleSubGen starting[/bold green]")
+    logger.success("[bold green]SimpleSubGen starting[/bold green]")
 
-    console.print("Loading configuration...")
+    logger.config("Loading configuration...")
 
     config = load_config()
 
-    console.print("Initializing database...")
+    logger.success("configuration Loaded successfully")
+
+    logger.config(f"Movies: {config.media.movies_path}")
+    logger.config(f"TV Shows: {config.media.tvshows_path}")
+    logger.config(f"Whisper model: {config.whisper.model}")
+    logger.config(f"Device: {config.whisper.device}")
+    logger.config(f"Languages: {config.languages.targets}")
+
+    logger.database("Initializing database...")
 
     engine, Session = create_database(config)
 
-    console.print("Database ready")
-
-    console.print("[green]✓ Configuration loaded[/green]")
-    console.print(f"Movies: {config.media.movies_path}")
-    console.print(f"TV Shows: {config.media.tvshows_path}")
-    console.print(f"Whisper model: {config.whisper.model}")
-    console.print(f"Device: {config.whisper.device}")
-    console.print(f"Languages: {config.languages.targets}")
-
-    console.print("\nReady.")
+    logger.success("Database ready")
 
     queue = QueueManager(Session)
 
@@ -53,6 +54,13 @@ def main():
         scanner.scan_folder(config.media.tvshows_path)
 
     console.print("✓ Scan complete")
+
+    runner = Runner(
+        queue,
+        config,
+    )
+
+    runner.start()
 
     while True:
         time.sleep(60)
