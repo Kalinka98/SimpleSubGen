@@ -4,6 +4,7 @@ import typer
 from rich.console import Console
 
 from config.loader import load_config
+from database.connection import create_database
 
 app = typer.Typer(
     name="simplesubgen",
@@ -21,6 +22,12 @@ def main():
     console.print("Loading configuration...")
 
     config = load_config()
+
+    console.print("Initializing database...")
+
+    engine, Session = create_database(config)
+
+    console.print("Database ready")
 
     console.print("[green]✓ Configuration loaded[/green]")
     console.print(f"Movies: {config.media.movies_path}")

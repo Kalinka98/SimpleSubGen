@@ -1,5 +1,7 @@
 import os
 
+from dotenv import load_dotenv
+
 from config.defaults import (
     DEFAULT_DATABASE_PATH,
     DEFAULT_MOVIES_PATH,
@@ -15,6 +17,8 @@ from config.models import AppConfig
 
 
 def load_config() -> AppConfig:
+
+    load_dotenv()
 
     languages = os.getenv(
         "TARGET_LANGUAGES",
