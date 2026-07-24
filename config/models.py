@@ -11,6 +11,10 @@ class WhisperConfig(BaseModel):
     device: str
 
 
+class NLLBConfig(BaseModel):
+    model: str
+
+
 class LanguageConfig(BaseModel):
     targets: list[str]
 
@@ -32,6 +36,7 @@ class AppConfig(BaseModel):
     media: MediaConfig
     whisper: WhisperConfig
     languages: LanguageConfig
+    nllb: NLLBConfig
     workers: WorkerConfig
     database: DatabaseConfig
     output: OutputConfig

@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from config.defaults import (
     DEFAULT_DATABASE_PATH,
     DEFAULT_MOVIES_PATH,
+    DEFAULT_NLLB_MODEL,
     DEFAULT_SUBTITLE_FORMAT,
     DEFAULT_SUBTITLE_SUFFIX,
     DEFAULT_TARGET_LANGUAGES,
@@ -13,7 +14,16 @@ from config.defaults import (
     DEFAULT_WHISPER_MODEL,
     DEFAULT_WORKERS,
 )
-from config.models import AppConfig
+from config.models import (
+    AppConfig,
+    DatabaseConfig,
+    LanguageConfig,
+    MediaConfig,
+    NLLBConfig,
+    OutputConfig,
+    WhisperConfig,
+    WorkerConfig,
+)
 
 
 def load_config() -> AppConfig:
@@ -26,51 +36,52 @@ def load_config() -> AppConfig:
     )
 
     return AppConfig(
-        media={
-            "movies_path": os.getenv(
+        media=MediaConfig(
+            movies_path=os.getenv(
                 "MOVIES_PATH",
                 DEFAULT_MOVIES_PATH,
             ),
-            "tvshows_path": os.getenv(
+            tvshows_path=os.getenv(
                 "TVSHOWS_PATH",
                 DEFAULT_TVSHOWS_PATH,
             ),
-        },
-        whisper={
-            "model": os.getenv(
+        ),
+        whisper=WhisperConfig(
+            model=os.getenv(
                 "WHISPER_MODEL",
                 DEFAULT_WHISPER_MODEL,
             ),
-            "device": os.getenv(
+            device=os.getenv(
                 "WHISPER_DEVICE",
                 DEFAULT_WHISPER_DEVICE,
             ),
-        },
-        languages={
-            "targets": [lang.strip() for lang in languages.split(",")],
-        },
-        workers={
-            "count": int(
+        ),
+        nllb=NLLBConfig(model=os.getenv("NLLB_MODEL", DEFAULT_NLLB_MODEL)),
+        languages=LanguageConfig(
+            targets=[lang.strip() for lang in languages.split(",")],
+        ),
+        workers=WorkerConfig(
+            count=int(
                 os.getenv(
                     "WORKERS",
                     DEFAULT_WORKERS,
                 )
             ),
-        },
-        database={
-            "path": os.getenv(
+        ),
+        database=DatabaseConfig(
+            path=os.getenv(
                 "DATABASE_PATH",
                 DEFAULT_DATABASE_PATH,
             ),
-        },
-        output={
-            "subtitle_format": os.getenv(
+        ),
+        output=OutputConfig(
+            subtitle_format=os.getenv(
                 "SUBTITLE_FORMAT",
                 DEFAULT_SUBTITLE_FORMAT,
             ),
-            "subtitle_suffix": os.getenv(
+            subtitle_suffix=os.getenv(
                 "SUBTITLE_SUFFIX",
                 DEFAULT_SUBTITLE_SUFFIX,
             ),
-        },
+        ),
     )
