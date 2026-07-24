@@ -18,7 +18,7 @@ class Logger:
         style: str | None = None,
     ):
 
-        prefix = f"[{self._time()}] [{stage:<12}]"
+        prefix = f"[{self._time()}] [{stage}]"
 
         if style:
             self.console.print(f"{prefix} [{style}]{message}[/{style}]")
