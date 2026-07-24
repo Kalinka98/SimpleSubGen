@@ -1,4 +1,5 @@
 import time
+from queue.manager import QueueManager
 
 import typer
 from rich.console import Console
@@ -37,6 +38,8 @@ def main():
     console.print(f"Languages: {config.languages.targets}")
 
     console.print("\nReady.")
+
+    queue = QueueManager(Session)
 
     while True:
         time.sleep(60)

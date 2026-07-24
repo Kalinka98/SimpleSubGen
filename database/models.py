@@ -16,11 +16,15 @@ class SubtitleJob(Base):
 
     status: Mapped[str] = mapped_column(default="pending")
 
-    created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(default=datetime.now)
+
+    started_at: Mapped[datetime | None]
+
+    completed_at: Mapped[datetime | None]
 
     updated_at: Mapped[datetime] = mapped_column(
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow,
+        default=datetime.now,
+        onupdate=datetime.now,
     )
 
     error: Mapped[str | None]
