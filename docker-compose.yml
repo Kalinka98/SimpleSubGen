@@ -1,0 +1,28 @@
+services:
+  simplesubgen:
+    container_name: simplesubgen
+
+    build:
+      context: .
+
+    restart: unless-stopped
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [ gpu ]
+
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+
+    volumes:
+      - ./config:/app/config
+      - ./database:/app/database
+      - ${MOVIES_PATH}:/movies
+      - ${TVSHOWS_PATH}:/tvshows
+
+    env_file:
+      - .env

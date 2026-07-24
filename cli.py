@@ -1,3 +1,5 @@
+import time
+
 import typer
 from rich.console import Console
 
@@ -9,9 +11,19 @@ app = typer.Typer(
 console = Console()
 
 
+@app.callback(invoke_without_command=True)
+def main():
+    console.print("[bold green]SimpleSubGen starting[/bold green]")
+
+    console.print("Loading configuration...")
+    console.print("Initializing database...")
+    console.print("Scanning media folders...")
+    console.print("Waiting for jobs...")
+
+    while True:
+        time.sleep(60)
+
+
 @app.command()
 def run():
-    console.print("SimpleSubGen starting...")
-    console.print("Configuration loading...")
-    console.print("Database initializing...")
-    console.print("Waiting for files...")
+    console.print("Running worker...")
