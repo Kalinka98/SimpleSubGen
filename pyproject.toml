@@ -15,6 +15,7 @@ dependencies = [
     "faster-whisper",
     "pysubs2",
     "argostranslate",
+    "python-dotenv>=1.2.2",
 ]
 
 

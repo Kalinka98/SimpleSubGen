@@ -3,6 +3,8 @@ import time
 import typer
 from rich.console import Console
 
+from config.loader import load_config
+
 app = typer.Typer(
     name="simplesubgen",
     help="Offline AI subtitle generator.",
@@ -13,12 +15,21 @@ console = Console()
 
 @app.callback(invoke_without_command=True)
 def main():
+
     console.print("[bold green]SimpleSubGen starting[/bold green]")
 
     console.print("Loading configuration...")
-    console.print("Initializing database...")
-    console.print("Scanning media folders...")
-    console.print("Waiting for jobs...")
+
+    config = load_config()
+
+    console.print("[green]✓ Configuration loaded[/green]")
+    console.print(f"Movies: {config.media.movies_path}")
+    console.print(f"TV Shows: {config.media.tvshows_path}")
+    console.print(f"Whisper model: {config.whisper.model}")
+    console.print(f"Device: {config.whisper.device}")
+    console.print(f"Languages: {config.languages.targets}")
+
+    console.print("\nReady.")
 
     while True:
         time.sleep(60)
@@ -26,4 +37,4 @@ def main():
 
 @app.command()
 def run():
-    console.print("Running worker...")
+    console.print("Worker starting...")
