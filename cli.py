@@ -53,7 +53,7 @@ def main():
 
         scanner.scan_folder(config.media.tvshows_path)
 
-    console.print("✓ Scan complete")
+    logger.scan("✓ Scan complete")
 
     runner = Runner(
         queue,

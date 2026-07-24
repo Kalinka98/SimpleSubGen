@@ -3,6 +3,7 @@ from pathlib import Path
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from core.logger import logger
 from database.models import Base
 
 
@@ -10,7 +11,7 @@ def create_database(config):
 
     db_path = Path(config.database.path)
 
-    print(f"Database path: {db_path.absolute()}")
+    logger.database(f"Database path: {db_path.absolute()}")
 
     db_path.parent.mkdir(
         parents=True,
