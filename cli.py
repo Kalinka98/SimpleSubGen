@@ -1,5 +1,4 @@
 import time
-from queue.manager import QueueManager
 
 import typer
 from rich.console import Console
@@ -7,6 +6,7 @@ from rich.console import Console
 from config.loader import load_config
 from core.logger import logger
 from database.connection import create_database
+from job_queue.manager import QueueManager
 from scanner.scanner import MediaScanner
 from workers.runner import Runner
 
