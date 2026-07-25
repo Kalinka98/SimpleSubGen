@@ -1,9 +1,53 @@
-class Transcriber:
-    def transcribe(
-        self,
-        filepath: str,
-    ):
+from __future__ import annotations
 
-        print(f"Transcribing {filepath}")
+import time
+from pathlib import Path
+from typing import Self
 
-        return [{"start": 0, "end": 2, "text": "Hello world."}]
+from core.logger import logger
+from core.models import TranscriptionResult
+
+from .model import FasterWhisperModel
+
+
+class WhisperTranscriber:
+    def __init__(self) -> None:
+        self._model = FasterWhisperModel()
+
+    def __enter__(self) -> Self:
+        logger.transcribe("Loading Whisper model...")
+        self._model.load()
+
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback) -> None:
+        logger.transcribe("Unloading Whisper model...")
+        self._model.unload()
+
+    def transcribe(self, filepath: str | Path) -> TranscriptionResult:
+        filepath = Path(filepath)
+
+        if not self._model.loaded:
+            raise RuntimeError(
+                "Whisper model is not loaded. Use WhisperTranscriber as a context manager."
+            )
+
+        start = time.perf_counter()
+
+        try:
+            logger.transcribe(f"Transcribing {filepath.name}")
+
+            result = self._model.transcribe(filepath)
+
+            elapsed = time.perf_counter() - start
+
+            logger.success(
+                f"Finished transcription: {filepath.name} "
+                f"({elapsed:.1f}s, language={result.source_language})"
+            )
+
+            return result
+
+        except Exception as exc:
+            logger.error(f"Transcription failed for {filepath.name}: {exc}")
+            raise
