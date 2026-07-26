@@ -47,7 +47,9 @@ class QueueManager:
     def get_next_job(self):
 
         with self.session_factory() as session:
-            job = session.query(SubtitleJob).filter(SubtitleJob.status == PENDING).first()
+            job: SubtitleJob = (
+                session.query(SubtitleJob).filter(SubtitleJob.status == PENDING).first()
+            )
 
             if not job:
                 return None

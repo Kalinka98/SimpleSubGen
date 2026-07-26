@@ -1,20 +1,19 @@
 import time
 
+from job_queue.manager import QueueManager
 from workers.worker import Worker
 
 
 class Runner:
     def __init__(
         self,
-        queue,
-        config,
+        queue: QueueManager,
     ):
 
         self.queue = queue
 
         self.worker = Worker(
             queue,
-            config,
         )
 
     def start(self):

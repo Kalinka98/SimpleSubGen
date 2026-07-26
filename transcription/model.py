@@ -7,7 +7,6 @@ import torch
 from faster_whisper import WhisperModel
 
 from config.loader import load_config
-from core.logger import logger
 from core.models import Segment, TranscriptionResult
 
 
@@ -21,7 +20,6 @@ class FasterWhisperModel:
         return self._model is not None
 
     def load(self) -> None:
-        logger.transcribe("Loading Whisper model...")
         if self.loaded:
             return
 
@@ -32,7 +30,6 @@ class FasterWhisperModel:
         )
 
     def unload(self) -> None:
-        logger.transcribe("Unloading Whisper model...")
         if self._model is None:
             return
 

@@ -1,7 +1,10 @@
 from contextlib import ExitStack
 
+from config.loader import load_config
 from core.logger import logger
 from core.models import SubtitleDocument
+from database.models import SubtitleJob
+from job_queue.manager import QueueManager
 from subtitles.writer import SubtitleWriter
 from transcription.transcriber import WhisperTranscriber
 from translation.translator import NLLBTranslator
@@ -11,30 +14,30 @@ class Worker:
     def __init__(
         self,
         queue,
-        config,
     ):
 
-        self.queue = queue
-        self.config = config
+        self.queue: QueueManager = queue
+        self.config = load_config()
 
-    def process_job(self, job):
+    def process_job(self, job: SubtitleJob):
         logger.worker(f"Processing {job.filepath}")
 
         try:
             writer = SubtitleWriter()
 
             # 1. Whisper
-            with WhisperTranscriber() as transcriber:
+            with ExitStack() as stack:
+                transcriber = stack.enter_context(WhisperTranscriber())
                 transcription = transcriber.transcribe(job.filepath)
 
-            logger.success(f"Detected language: {transcription.source_language}")
+                logger.success(f"Detected language: {transcription.source_language}")
 
             # 2. Prepare translator only if needed
 
             with ExitStack() as stack:
                 translator = None
 
-                for target in self.config.target_languages:
+                for target in self.config.languages.targets:
                     if target == transcription.source_language:
                         document = SubtitleDocument(
                             language=target,

@@ -57,7 +57,6 @@ def main():
 
     runner = Runner(
         queue,
-        config,
     )
 
     runner.start()
