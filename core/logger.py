@@ -46,6 +46,9 @@ class Logger:
     def database(self, message):
         self._log("DATABASE", message)
 
+    def media(self, message):
+        self._log("MEDIA", message)
+
     def config(self, message):
         self._log("CONFIG", message)
 

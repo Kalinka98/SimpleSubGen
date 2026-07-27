@@ -1,3 +1,4 @@
+import gc
 from contextlib import ExitStack
 
 from config.loader import load_config
@@ -5,6 +6,9 @@ from core.logger import logger
 from core.models import SubtitleDocument
 from database.models import SubtitleJob
 from job_queue.manager import QueueManager
+from media.extractor import AudioExtractor
+from media.inspector import MediaInspector
+from media.selector import AudioSelector
 from subtitles.writer import SubtitleWriter
 from transcription.transcriber import WhisperTranscriber
 from translation.translator import NLLBTranslator
@@ -13,26 +17,53 @@ from translation.translator import NLLBTranslator
 class Worker:
     def __init__(
         self,
-        queue,
+        queue: QueueManager,
     ):
-
-        self.queue: QueueManager = queue
+        self.queue = queue
         self.config = load_config()
 
-    def process_job(self, job: SubtitleJob):
+        self.inspector = MediaInspector()
+        self.selector = AudioSelector()
+        self.extractor = AudioExtractor()
+        self.writer = SubtitleWriter()
+
+    def process_job(
+        self,
+        job: SubtitleJob,
+    ) -> None:
+
         logger.worker(f"Processing {job.filepath}")
 
+        audio = None
+
         try:
-            writer = SubtitleWriter()
+            # Inspect media
 
-            # 1. Whisper
-            with ExitStack() as stack:
-                transcriber = stack.enter_context(WhisperTranscriber())
-                transcription = transcriber.transcribe(job.filepath)
+            tracks = self.inspector.inspect(job.filepath)
 
-                logger.success(f"Detected language: {transcription.source_language}")
+            selected = self.selector.select(tracks)
 
-            # 2. Prepare translator only if needed
+            logger.media(
+                f"Selected audio track "
+                f"{selected.index}: "
+                f"{selected.language.iso639_1 if selected.language else 'Unknown'} "
+                f"{selected.title or ''}"
+            )
+
+            # Extract audio
+
+            audio = self.extractor.extract(
+                job.filepath,
+                selected,
+            )
+
+            # Transcribe
+
+            with WhisperTranscriber() as transcriber:
+                transcription = transcriber.transcribe(audio)
+            del transcriber
+
+            # Translate & write
 
             with ExitStack() as stack:
                 translator = None
@@ -53,17 +84,26 @@ class Worker:
                             target,
                         )
 
-                    writer.write(
+                    self.writer.write(
                         document,
                         job.filepath,
                     )
 
+            # Success
+
             self.queue.complete(job.id)
+
             logger.success(f"Completed {job.filepath}")
 
-        except Exception as e:
-            logger.error(f"{job.filepath} failed due to error: {e}")
+        except Exception as exc:
+            logger.error(f"{job.filepath} failed: {exc}")
+
             self.queue.fail(
                 job.id,
-                str(e),
+                str(exc),
             )
+
+        finally:
+            gc.collect()
+            if audio is not None:
+                self.extractor.cleanup(audio)
