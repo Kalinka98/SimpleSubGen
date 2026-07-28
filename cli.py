@@ -42,7 +42,7 @@ def main():
     logger.config(f"Workers: {config.workers}")
     logger.config(f"Database Path: {config.database}")
     logger.config(f"Subtitle Format: {config.output.subtitle_format}")
-    logger.config(f"Subtitle Format: {config.output.subtitle_suffix}")
+    logger.config(f"Subtitle Suffix: {config.output.subtitle_suffix}")
 
     logger.database("Initializing database...")
 
