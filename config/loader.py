@@ -6,6 +6,7 @@ from config.defaults import (
     DEFAULT_DATABASE_PATH,
     DEFAULT_MOVIES_PATH,
     DEFAULT_NLLB_MODEL,
+    DEFAULT_PREFERRED_AUDIO_LANGUAGE,
     DEFAULT_SUBTITLE_FORMAT,
     DEFAULT_SUBTITLE_SUFFIX,
     DEFAULT_TARGET_LANGUAGES,
@@ -31,9 +32,12 @@ def load_config() -> AppConfig:
 
     load_dotenv()
 
-    languages = os.getenv(
+    target_languages = os.getenv(
         "TARGET_LANGUAGES",
         ",".join(DEFAULT_TARGET_LANGUAGES),
+    )
+    preferred_audio_languages = os.getenv(
+        "PREFERRED_AUDIO_LANGUAGE", ",".join(DEFAULT_PREFERRED_AUDIO_LANGUAGE)
     )
 
     return AppConfig(
@@ -59,7 +63,10 @@ def load_config() -> AppConfig:
         ),
         nllb=NLLBConfig(model=os.getenv("NLLB_MODEL", DEFAULT_NLLB_MODEL)),
         languages=LanguageConfig(
-            targets=[get_language(lang.strip()) for lang in languages.split(",")],
+            targets=[get_language(lang.strip()) for lang in target_languages.split(",")],
+            preferred_audio_languages=[
+                get_language(lang.strip()) for lang in preferred_audio_languages.split(",")
+            ],
         ),
         workers=WorkerConfig(
             count=int(

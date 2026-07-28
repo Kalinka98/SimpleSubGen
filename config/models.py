@@ -19,6 +19,7 @@ class NLLBConfig(BaseModel):
 
 class LanguageConfig(BaseModel):
     targets: list[Language]
+    preferred_audio_languages: list[Language]
 
 
 class WorkerConfig(BaseModel):

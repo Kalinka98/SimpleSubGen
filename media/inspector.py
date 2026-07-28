@@ -42,11 +42,6 @@ class MediaInspector:
             if stream["codec_type"] != "audio":
                 continue
 
-            disposition = stream.get(
-                "disposition",
-                {},
-            )
-
             tags = stream.get(
                 "tags",
                 {},
@@ -59,28 +54,11 @@ class MediaInspector:
             tracks.append(
                 AudioTrack(
                     index=stream["index"],
-                    codec=stream.get(
-                        "codec_name",
-                        "",
-                    ),
                     language=language,
                     title=tags.get("title"),
-                    channels=stream.get(
-                        "channels",
-                        2,
-                    ),
-                    default=bool(
-                        disposition.get(
-                            "default",
-                            0,
-                        )
-                    ),
-                    forced=bool(
-                        disposition.get(
-                            "forced",
-                            0,
-                        )
-                    ),
+                    codec=stream.get("codec_name"),
+                    channels=stream.get("channels"),
+                    is_default=bool(stream.get("disposition", {}).get("default")),
                 )
             )
 

@@ -43,13 +43,6 @@ class Worker:
 
             selected = self.selector.select(tracks)
 
-            logger.media(
-                f"Selected audio track "
-                f"{selected.index}: "
-                f"name: {selected.title if selected.title else 'Unknown'}"
-                f"{selected.language.english_name if selected.language else 'Unknown'} "
-            )
-
             # Extract audio
 
             audio = self.extractor.extract(

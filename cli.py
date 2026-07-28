@@ -27,13 +27,22 @@ def main():
 
     config = load_config()
 
-    logger.success("configuration Loaded successfully")
+    logger.success("Configuration Loaded successfully")
 
     logger.config(f"Movies: {config.media.movies_path}")
     logger.config(f"TV Shows: {config.media.tvshows_path}")
     logger.config(f"Whisper model: {config.whisper.model}")
     logger.config(f"Device: {config.whisper.device}")
-    logger.config(f"Languages: {config.languages.targets}")
+    logger.config(
+        f"Subtitle Languages: {[target.english_name for target in config.languages.targets]}"
+    )
+    logger.config(
+        f"Preferred Audio Languages: {[lang.english_name for lang in config.languages.preferred_audio_languages]}"
+    )
+    logger.config(f"Workers: {config.workers}")
+    logger.config(f"Database Path: {config.database}")
+    logger.config(f"Subtitle Format: {config.output.subtitle_format}")
+    logger.config(f"Subtitle Format: {config.output.subtitle_suffix}")
 
     logger.database("Initializing database...")
 
