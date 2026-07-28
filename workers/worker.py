@@ -46,8 +46,8 @@ class Worker:
             logger.media(
                 f"Selected audio track "
                 f"{selected.index}: "
-                f"{selected.language.iso639_1 if selected.language else 'Unknown'} "
-                f"{selected.title or ''}"
+                f"name: {selected.title if selected.title else 'Unknown'}"
+                f"{selected.language.english_name if selected.language else 'Unknown'} "
             )
 
             # Extract audio

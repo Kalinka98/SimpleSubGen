@@ -43,7 +43,7 @@ class WhisperTranscriber:
 
             logger.success(
                 f"Finished transcription: {filepath.name} "
-                f"({elapsed:.1f}s, language={result.source_language})"
+                f"({elapsed:.1f}s, language={result.source_language.english_name})"
             )
 
             return result

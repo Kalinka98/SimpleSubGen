@@ -17,6 +17,7 @@ services:
 
     environment:
       - NVIDIA_VISIBLE_DEVICES=all
+      - HF_TOKEN=${HF_TOKEN}
 
     volumes:
       - ./config:/app/config
