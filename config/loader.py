@@ -24,6 +24,7 @@ from config.models import (
     WhisperConfig,
     WorkerConfig,
 )
+from core.languages import get_language
 
 
 def load_config() -> AppConfig:
@@ -58,7 +59,7 @@ def load_config() -> AppConfig:
         ),
         nllb=NLLBConfig(model=os.getenv("NLLB_MODEL", DEFAULT_NLLB_MODEL)),
         languages=LanguageConfig(
-            targets=[lang.strip() for lang in languages.split(",")],
+            targets=[get_language(lang.strip()) for lang in languages.split(",")],
         ),
         workers=WorkerConfig(
             count=int(

@@ -8,7 +8,7 @@ class Language:
     iso639_1: str
     iso639_2t: str
     iso639_2b: str
-    nllb: str | None
+    nllb: str
     english_name: str
     native_name: str
 

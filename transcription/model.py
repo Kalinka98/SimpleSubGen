@@ -2,17 +2,19 @@ from __future__ import annotations
 
 import gc
 from pathlib import Path
+from typing import Any
 
 import torch
-from faster_whisper import WhisperModel
+from stable_whisper import load_faster_whisper
 
 from config.loader import load_config
+from core.languages import get_language
 from core.models import Segment, TranscriptionResult
 
 
 class FasterWhisperModel:
     def __init__(self) -> None:
-        self._model: WhisperModel | None = None
+        self._model: Any | None = None
         self.config = load_config()
 
     @property
@@ -23,7 +25,7 @@ class FasterWhisperModel:
         if self.loaded:
             return
 
-        self._model = WhisperModel(
+        self._model = load_faster_whisper(
             model_size_or_path=self.config.whisper.model,
             device=self.config.whisper.device,
             compute_type="float16",
@@ -41,27 +43,32 @@ class FasterWhisperModel:
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
 
-    def transcribe(self, filepath: str | Path) -> TranscriptionResult:
+    def transcribe(
+        self,
+        filepath: str | Path,
+    ) -> TranscriptionResult:
+
         if self._model is None:
             raise RuntimeError("Whisper model is not loaded.")
 
-        segments, info = self._model.transcribe(
+        result = self._model.transcribe(
             str(filepath),
             beam_size=5,
-            vad_filter=True,
+            vad=True,
         )
 
-        result = []
+        segments = []
 
-        for segment in segments:
-            result.append(
+        for segment in result.segments:
+            segments.append(
                 Segment(
                     start=segment.start,
                     end=segment.end,
                     text=segment.text.strip(),
                 )
             )
+
         return TranscriptionResult(
-            source_language=info.language,
-            segments=result,
+            source_language=get_language(result.language),
+            segments=segments,
         )

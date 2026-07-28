@@ -20,7 +20,7 @@ class SubtitleWriter:
         video_path = Path(video_path)
 
         subtitle_path = video_path.with_suffix(
-            f".{self.config.output.subtitle_suffix}.{document.language}.srt"
+            f".{self.config.output.subtitle_suffix}.{document.language.iso639_1}.srt"
         )
 
         logger.subtitle(f"Writing {subtitle_path.name}")

@@ -1,5 +1,7 @@
 from pydantic import BaseModel
 
+from core.languages import Language
+
 
 class MediaConfig(BaseModel):
     movies_path: str
@@ -16,7 +18,7 @@ class NLLBConfig(BaseModel):
 
 
 class LanguageConfig(BaseModel):
-    targets: list[str]
+    targets: list[Language]
 
 
 class WorkerConfig(BaseModel):

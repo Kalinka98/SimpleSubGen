@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Self
 
+from core.languages import Language
 from core.logger import logger
 from core.models import (
     SubtitleDocument,
@@ -36,23 +37,17 @@ class NLLBTranslator:
     def translate(
         self,
         transcription: TranscriptionResult,
-        target_language: str,
+        target_language: Language,
     ) -> SubtitleDocument:
 
-        if transcription.source_language == target_language:
-            logger.translate(f"Skipping translation ({target_language})")
-
-            return SubtitleDocument(
-                language=target_language,
-                segments=transcription.segments,
-            )
-
-        logger.translate(f"Translating {transcription.source_language} -> {target_language}")
+        logger.translate(
+            f"Translating {transcription.source_language.english_name} -> {target_language.english_name}"
+        )
 
         segments = self._model.translate(
             transcription.segments,
-            transcription.source_language,
-            target_language,
+            transcription.source_language.nllb,
+            target_language.nllb,
         )
 
         return SubtitleDocument(

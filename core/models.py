@@ -1,5 +1,7 @@
 from dataclasses import dataclass, field
 
+from core.languages import Language
+
 
 @dataclass(slots=True)
 class Segment:
@@ -14,7 +16,7 @@ class Segment:
 class TranscriptionResult:
     """Output produced by Whisper."""
 
-    source_language: str
+    source_language: Language
     segments: list[Segment] = field(default_factory=list)
 
 
@@ -22,5 +24,5 @@ class TranscriptionResult:
 class SubtitleDocument:
     """Subtitle document in a single language."""
 
-    language: str
+    language: Language
     segments: list[Segment] = field(default_factory=list)
