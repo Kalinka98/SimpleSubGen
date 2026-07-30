@@ -27,4 +27,4 @@ def create_database(config):
         expire_on_commit=False,
     )
 
-    return engine, Session
+    return Session

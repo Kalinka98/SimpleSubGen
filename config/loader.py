@@ -7,6 +7,7 @@ from config.defaults import (
     DEFAULT_MOVIES_PATH,
     DEFAULT_NLLB_MODEL,
     DEFAULT_PREFERRED_AUDIO_LANGUAGE,
+    DEFAULT_SCANNER_INTERVAL,
     DEFAULT_SUBTITLE_FORMAT,
     DEFAULT_SUBTITLE_SUFFIX,
     DEFAULT_TARGET_LANGUAGES,
@@ -50,6 +51,7 @@ def load_config() -> AppConfig:
                 "TVSHOWS_PATH",
                 DEFAULT_TVSHOWS_PATH,
             ),
+            scanner_interval=int(os.getenv("SCANNER_INTERVAL", DEFAULT_SCANNER_INTERVAL)),
         ),
         whisper=WhisperConfig(
             model=os.getenv(

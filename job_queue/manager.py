@@ -3,6 +3,7 @@ from datetime import datetime
 from database.constants import (
     COMPLETED,
     FAILED,
+    MAX_ATTEMPTS,
     PENDING,
     PROCESSING,
     SKIPPED,
@@ -23,7 +24,7 @@ class QueueManager:
             existing = session.query(SubtitleJob).filter(SubtitleJob.filepath == filepath).first()
 
             if existing:
-                if existing.status == FAILED:
+                if existing.status == FAILED and existing.attempts < MAX_ATTEMPTS:
                     existing.status = PENDING
                     existing.error = None
                     existing.updated_at = datetime.now()
@@ -120,10 +121,7 @@ class QueueManager:
             if not job:
                 return
 
-            if job.status in (
-                COMPLETED,
-                SKIPPED,
-            ):
+            if job.status in (COMPLETED, SKIPPED, PROCESSING, PENDING, FAILED):
                 return
 
             job.status = SKIPPED

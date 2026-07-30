@@ -6,6 +6,7 @@ from core.languages import Language
 class MediaConfig(BaseModel):
     movies_path: str
     tvshows_path: str
+    scanner_interval: int
 
 
 class WhisperConfig(BaseModel):

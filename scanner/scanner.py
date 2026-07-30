@@ -18,17 +18,16 @@ class MediaScanner:
     def scan_folder(
         self,
         folder: str,
-    ):
+    ) -> tuple[int, int, int]:
 
         path = Path(folder)
-
-        if not path.exists():
-            logger.error(f"{path} does not exist")
-            return
-
         discovered = 0
         queued = 0
         skipped = 0
+
+        if not path.exists():
+            logger.error(f"{path} does not exist")
+            return discovered, queued, skipped
 
         for file in path.rglob("*"):
             if not file.is_file():
@@ -55,7 +54,4 @@ class MediaScanner:
             else:
                 queued += 1
                 self.queue.add_file(str(file))
-
-        logger.scan(
-            f"Scan for '{path}' complete: {discovered} files found | {queued} queued | {skipped} skipped"
-        )
+        return discovered, queued, skipped
