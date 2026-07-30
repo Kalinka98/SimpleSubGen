@@ -4,8 +4,7 @@ from core.languages import Language
 
 
 class MediaConfig(BaseModel):
-    movies_path: str
-    tvshows_path: str
+    media_folders: list[str]
     scanner_interval: int
 
 

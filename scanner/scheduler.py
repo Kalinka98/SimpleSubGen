@@ -4,11 +4,12 @@ import time
 from core.logger import logger
 from database.constants import PENDING, PROCESSING
 from database.models import SubtitleJob
+from scanner.scanner import MediaScanner
 
 
 class ScannerScheduler:
     def __init__(self, scanner, folders, interval_minutes, queue):
-        self.scanner = scanner
+        self.scanner: MediaScanner = scanner
         self.folders = folders
         self.interval = interval_minutes * 60
         self.queue = queue
@@ -46,4 +47,7 @@ class ScannerScheduler:
             with self.scan_lock:
                 logger.scan("Starting scheduled scan")
                 for folder in self.folders:
-                    self.scanner.scan_folder(folder)
+                    discovered, queued, skipped = self.scanner.scan_folder(folder)
+                    logger.scan(
+                        f"Scan for '{folder}' complete: {discovered} files found | {queued} queued | {skipped} skipped"
+                    )

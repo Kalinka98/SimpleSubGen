@@ -5,3 +5,11 @@ __pycache__
 *.db
 *.sqlite
 .env
+.gitignore
+
+models
+database
+*.log
+
+dist
+build

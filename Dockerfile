@@ -1,23 +1,26 @@
-FROM python:3.12-slim
+FROM nvidia/cuda:13.3.1-runtime-ubuntu24.04
 
 WORKDIR /app
 
-# Install system dependencies
-RUN apt update && apt install -y \
+RUN apt-get update && apt-get install -y \
+    python3 \
+    python3-venv \
+    python3-pip \
     curl \
-    git \
     ffmpeg \
+    git \
     && rm -rf /var/lib/apt/lists/*
 
-# Install uv
 RUN curl -LsSf https://astral.sh/uv/install.sh | sh
 
 ENV PATH="/root/.local/bin:$PATH"
 
 COPY pyproject.toml uv.lock ./
 
-RUN uv sync --frozen
+RUN uv sync --frozen --no-install-project
 
 COPY . .
 
-CMD ["uv", "run", "python", "main.py"]
+RUN uv sync --frozen
+
+CMD [".venv/bin/python", "main.py"]

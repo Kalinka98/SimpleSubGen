@@ -4,14 +4,12 @@ from dotenv import load_dotenv
 
 from config.defaults import (
     DEFAULT_DATABASE_PATH,
-    DEFAULT_MOVIES_PATH,
     DEFAULT_NLLB_MODEL,
     DEFAULT_PREFERRED_AUDIO_LANGUAGE,
     DEFAULT_SCANNER_INTERVAL,
     DEFAULT_SUBTITLE_FORMAT,
     DEFAULT_SUBTITLE_SUFFIX,
     DEFAULT_TARGET_LANGUAGES,
-    DEFAULT_TVSHOWS_PATH,
     DEFAULT_WHISPER_DEVICE,
     DEFAULT_WHISPER_MODEL,
     DEFAULT_WORKERS,
@@ -40,17 +38,11 @@ def load_config() -> AppConfig:
     preferred_audio_languages = os.getenv(
         "PREFERRED_AUDIO_LANGUAGE", ",".join(DEFAULT_PREFERRED_AUDIO_LANGUAGE)
     )
+    media_folders = os.getenv("MEDIA_PATHS", ",".join(DEFAULT_PREFERRED_AUDIO_LANGUAGE))
 
     return AppConfig(
         media=MediaConfig(
-            movies_path=os.getenv(
-                "MOVIES_PATH",
-                DEFAULT_MOVIES_PATH,
-            ),
-            tvshows_path=os.getenv(
-                "TVSHOWS_PATH",
-                DEFAULT_TVSHOWS_PATH,
-            ),
+            media_folders=[path.strip() for path in media_folders.split(",")],
             scanner_interval=int(os.getenv("SCANNER_INTERVAL", DEFAULT_SCANNER_INTERVAL)),
         ),
         whisper=WhisperConfig(

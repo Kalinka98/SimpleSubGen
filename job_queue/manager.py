@@ -121,7 +121,7 @@ class QueueManager:
             if not job:
                 return
 
-            if job.status in (COMPLETED, SKIPPED, PROCESSING, PENDING, FAILED):
+            if job.status in (COMPLETED, SKIPPED, PROCESSING, FAILED):
                 return
 
             job.status = SKIPPED

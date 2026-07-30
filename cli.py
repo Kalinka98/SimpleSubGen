@@ -30,8 +30,7 @@ def main():
 
     logger.success("Configuration Loaded successfully")
 
-    logger.config(f"Movies: {config.media.movies_path}")
-    logger.config(f"TV Shows: {config.media.tvshows_path}")
+    logger.config(f"Media Folders: {config.media.media_folders}")
     logger.config(f"Scheduled scan interval: {config.media.scanner_interval} minutes")
     logger.config(f"Whisper model: {config.whisper.model}")
     logger.config(f"Device: {config.whisper.device}")
@@ -57,29 +56,19 @@ def main():
 
     scanner = MediaScanner(queue, config.languages.targets, config.output.subtitle_suffix)
 
-    with console.status(
-        f"[bold green]Scanning {config.media.movies_path}",
-        spinner="dots",
-    ):
-        discovered, queued, skipped = scanner.scan_folder(config.media.movies_path)
-    logger.scan(
-        f"Scan for '{config.media.movies_path}' complete: {discovered} files found | {queued} queued | {skipped} skipped"
-    )
-    with console.status(
-        f"[bold green]Scanning {config.media.tvshows_path}",
-        spinner="dots",
-    ):
-        discovered, queued, skipped = scanner.scan_folder(config.media.tvshows_path)
-    logger.scan(
-        f"Scan for '{config.media.movies_path}' complete: {discovered} files found | {queued} queued | {skipped} skipped"
-    )
+    for path in config.media.media_folders:
+        with console.status(
+            f"[bold green]Scanning {path}",
+            spinner="dots",
+        ):
+            discovered, queued, skipped = scanner.scan_folder(path)
+        logger.scan(
+            f"Scan for '{path}' complete: {discovered} files found | {queued} queued | {skipped} skipped"
+        )
 
     scheduler = ScannerScheduler(
         scanner,
-        [
-            config.media.movies_path,
-            config.media.tvshows_path,
-        ],
+        config.media.media_folders,
         config.media.scanner_interval,
         queue,
     )

@@ -1,5 +1,6 @@
 services:
   simplesubgen:
+
     container_name: simplesubgen
 
     build:
@@ -13,17 +14,26 @@ services:
           devices:
             - driver: nvidia
               count: all
-              capabilities: [ gpu ]
+              capabilities:
+                - gpu
 
     environment:
-      - NVIDIA_VISIBLE_DEVICES=all
-      - HF_TOKEN=${HF_TOKEN}
+      HF_HOME: /models
+      NVIDIA_VISIBLE_DEVICES: all
+      HF_TOKEN: ${HF_TOKEN}
+      MEDIA_PATHS: /movies,/tvshows
 
     volumes:
+
+      # Application state
       - ./config:/app/config
       - ./database:/app/database
+
+      # Whisper models
+      - ./models:/models
+
+      # Media
       - ${MOVIES_PATH}:/movies
       - ${TVSHOWS_PATH}:/tvshows
-
     env_file:
       - .env
