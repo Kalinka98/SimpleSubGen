@@ -51,18 +51,20 @@ def main():
     logger.success("Database ready")
 
     queue = QueueManager(Session)
+    queue.recover_stale_jobs()
 
     scanner = MediaScanner(queue, config.languages.targets, config.output.subtitle_suffix)
 
     with console.status(
-        "[bold green]Scanning media folders...",
+        f"[bold green]Scanning {config.media.movies_path}",
         spinner="dots",
     ):
         scanner.scan_folder(config.media.movies_path)
-
+    with console.status(
+        f"[bold green]Scanning {config.media.tvshows_path}",
+        spinner="dots",
+    ):
         scanner.scan_folder(config.media.tvshows_path)
-
-    logger.scan("Scan complete")
 
     runner = Runner(
         queue,

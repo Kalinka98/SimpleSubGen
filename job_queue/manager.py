@@ -44,6 +44,17 @@ class QueueManager:
 
             return job
 
+    def recover_stale_jobs(self):
+
+        with self.session_factory() as session:
+            jobs = session.query(SubtitleJob).filter(SubtitleJob.status == PROCESSING).all()
+
+            for job in jobs:
+                job.status = PENDING
+                job.error = "Recovered after restart"
+
+            session.commit()
+
     def get_next_job(self):
 
         with self.session_factory() as session:
@@ -55,6 +66,8 @@ class QueueManager:
                 return None
 
             job.status = PROCESSING
+            job.started_at = datetime.now()
+            job.updated_at = datetime.now()
             job.attempts += 1
             session.commit()
 
