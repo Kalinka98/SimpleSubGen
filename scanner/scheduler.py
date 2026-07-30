@@ -43,7 +43,7 @@ class ScannerScheduler:
                 logger.scan(f"Skipping scheduled scan ({active_jobs} active jobs)")
                 continue
 
-            logger.scan("Starting scheduled scan")
-            for folder in self.folders:
-                with self.scan_lock:
+            with self.scan_lock:
+                logger.scan("Starting scheduled scan")
+                for folder in self.folders:
                     self.scanner.scan_folder(folder)
