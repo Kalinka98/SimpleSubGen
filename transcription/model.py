@@ -8,7 +8,7 @@ import torch
 from stable_whisper import load_faster_whisper
 
 from config.loader import load_config
-from core.languages import get_language
+from core.languages import Language, get_language
 from core.models import Segment, TranscriptionResult
 
 WORDS_PER_MINUTE = 180
@@ -48,13 +48,27 @@ class FasterWhisperModel:
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
 
+    def detect_language(
+        self,
+        filepath: str | Path,
+    ) -> Language:
+
+        if self._model is None:
+            raise RuntimeError("Whisper model is not loaded.")
+
+        result = self._model.transcribe(
+            str(filepath), beam_size=1, vad_filter=True, word_timestamps=False
+        )
+
+        return get_language(result.language)
+
     def _reading_duration(self, text: str) -> float:
         words = len(text.split())
         seconds = words / (WORDS_PER_MINUTE / 60)
 
         return max(
             MIN_DURATION,
-            min(MAX_DURATION, seconds + 0.3),  # small reaction time
+            min(MAX_DURATION, seconds + 0.3),
         )
 
     def _adjust_timings(self, result) -> None:
@@ -74,15 +88,23 @@ class FasterWhisperModel:
     def transcribe(
         self,
         filepath: str | Path,
+        language: Language | None = None,
     ) -> TranscriptionResult:
 
         if self._model is None:
             raise RuntimeError("Whisper model is not loaded.")
 
+        kwargs = {
+            "beam_size": 5,
+            "vad": True,
+        }
+
+        if language is not None:
+            kwargs["language"] = language.iso639_1
+
         result = self._model.transcribe(
             str(filepath),
-            beam_size=5,
-            vad=True,
+            **kwargs,
         )
 
         self._adjust_timings(result)

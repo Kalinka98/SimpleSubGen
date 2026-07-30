@@ -62,7 +62,7 @@ def main():
 
         scanner.scan_folder(config.media.tvshows_path)
 
-    logger.scan("✓ Scan complete")
+    logger.scan("Scan complete")
 
     runner = Runner(
         queue,
@@ -72,8 +72,3 @@ def main():
 
     while True:
         time.sleep(60)
-
-
-@app.command()
-def run():
-    console.print("Worker starting...")

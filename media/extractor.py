@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -14,6 +15,114 @@ from .models import AudioTrack
 
 class AudioExtractor:
     console = Console()
+
+    def _get_duration(
+        self,
+        filepath: str | Path,
+    ) -> float:
+
+        result = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                str(filepath),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+
+        return float(result.stdout.strip())
+
+    def extract_language_sample(
+        self,
+        audio: str | Path,
+    ) -> Path:
+
+        audio = Path(audio)
+
+        duration = self._get_duration(audio)
+
+        sample_duration = 15
+        positions = [
+            0.1,
+            0.3,
+            0.5,
+            0.7,
+            0.9,
+        ]
+
+        temp_dir = Path(tempfile.mkdtemp())
+
+        chunks = []
+
+        for index, position in enumerate(positions):
+            start = max(
+                0,
+                duration * position - sample_duration / 2,
+            )
+
+            chunk = temp_dir / f"chunk_{index}.wav"
+
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-y",
+                    "-ss",
+                    str(start),
+                    "-i",
+                    str(audio),
+                    "-t",
+                    str(sample_duration),
+                    "-ac",
+                    "1",
+                    "-ar",
+                    "16000",
+                    str(chunk),
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=True,
+            )
+
+            chunks.append(chunk)
+
+        output = temp_dir / "language_sample.wav"
+
+        concat_file = temp_dir / "concat.txt"
+
+        with concat_file.open("w", encoding="utf-8") as f:
+            for chunk in chunks:
+                f.write(f"file '{chunk.as_posix()}'\n")
+
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                str(concat_file),
+                "-ac",
+                "1",
+                "-ar",
+                "16000",
+                str(output),
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=True,
+        )
+        sample_duration = self._get_duration(output)
+        logger.media(f"Extracted sample audio with duration: {sample_duration}")
+        return output
 
     def extract(
         self,
@@ -54,16 +163,21 @@ class AudioExtractor:
                 stderr=subprocess.DEVNULL,
                 check=True,
             )
-
+        logger.success("Audio Track successfully extracted")
         return output
 
     def cleanup(
         self,
-        filepath: Path,
+        filepath: str | Path,
     ) -> None:
-
+        path = Path(filepath)
         try:
-            filepath.unlink(missing_ok=True)
+            if path.exists():
+                if path.is_file():
+                    path.unlink()
+
+                elif path.is_dir():
+                    shutil.rmtree(path)
 
         except PermissionError:
             logger.warning(f"Could not remove temporary file: {filepath}")

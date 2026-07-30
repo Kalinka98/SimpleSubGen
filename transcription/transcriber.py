@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 from typing import Self
 
+from core.languages import Language
 from core.logger import logger
 from core.models import TranscriptionResult
 
@@ -24,7 +25,37 @@ class WhisperTranscriber:
         logger.transcribe("Unloading Whisper model...")
         self._model.unload()
 
-    def transcribe(self, filepath: str | Path) -> TranscriptionResult:
+    def detect_language(self, filepath: str | Path) -> Language:
+        filepath = Path(filepath)
+        if not self._model.loaded:
+            raise RuntimeError(
+                "Whisper model is not loaded. Use WhisperTranscriber as a context manager."
+            )
+
+        start = time.perf_counter()
+
+        try:
+            logger.media(f"Detecting language from {filepath.name}")
+
+            result = self._model.detect_language(filepath)
+
+            elapsed = time.perf_counter() - start
+
+            logger.success(
+                f"Language detected from {filepath.name} "
+                f"({elapsed:.1f}s, language={result.english_name})"
+            )
+
+            return result
+
+        except Exception as exc:
+            logger.error(f"Language detection failed for {filepath.name}: {exc}")
+            raise
+        return
+
+    def transcribe(
+        self, filepath: str | Path, language: Language | None = None
+    ) -> TranscriptionResult:
         filepath = Path(filepath)
 
         if not self._model.loaded:
@@ -37,7 +68,7 @@ class WhisperTranscriber:
         try:
             logger.transcribe(f"Transcribing {filepath.name}")
 
-            result = self._model.transcribe(filepath)
+            result = self._model.transcribe(filepath, language)
 
             elapsed = time.perf_counter() - start
 

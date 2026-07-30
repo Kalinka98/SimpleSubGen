@@ -1,4 +1,5 @@
 import gc
+import time
 from contextlib import ExitStack
 
 from config.loader import load_config
@@ -33,14 +34,14 @@ class Worker:
     ) -> None:
 
         logger.worker(f"Processing {job.filepath}")
-
+        start = time.perf_counter()
         audio = None
+        sample = None
 
         try:
             # Inspect media
 
             tracks = self.inspector.inspect(job.filepath)
-
             selected = self.selector.select(tracks)
 
             # Extract audio
@@ -50,11 +51,25 @@ class Worker:
                 selected,
             )
 
-            # Transcribe
+            language = selected.language
 
-            with WhisperTranscriber() as transcriber:
-                transcription = transcriber.transcribe(audio)
-            del transcriber
+            if language is None:
+                # Detect language & transcribe
+                sample = self.extractor.extract_language_sample(audio)
+
+                with WhisperTranscriber() as transcriber:
+                    language = transcriber.detect_language(sample)
+
+                    transcription = transcriber.transcribe(
+                        audio,
+                        language=language,
+                    )
+            else:
+                with WhisperTranscriber() as transcriber:
+                    transcription = transcriber.transcribe(
+                        audio,
+                        language=language,
+                    )
 
             # Translate & write
 
@@ -82,11 +97,9 @@ class Worker:
                         job.filepath,
                     )
 
-            # Success
-
             self.queue.complete(job.id)
-
-            logger.success(f"Completed {job.filepath}")
+            elapsed = time.perf_counter() - start
+            logger.success(f"Completed {job.filepath}, time elapsed: {elapsed:.1f}s")
 
         except Exception as exc:
             logger.error(f"{job.filepath} failed: {exc}")
@@ -98,5 +111,9 @@ class Worker:
 
         finally:
             gc.collect()
+
+            if sample is not None:
+                self.extractor.cleanup(sample)
+
             if audio is not None:
                 self.extractor.cleanup(audio)

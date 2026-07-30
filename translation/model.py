@@ -30,9 +30,7 @@ class NLLBModel:
         self._tokenizer = AutoTokenizer.from_pretrained(self.config.nllb.model)
 
         self._model = AutoModelForSeq2SeqLM.from_pretrained(
-            self.config.nllb.model,
-            dtype=torch.float16,
-            use_safetensors=True,
+            self.config.nllb.model, dtype=torch.float16, use_safetensors=True
         )
 
         self._model.to(self.config.whisper.device)
