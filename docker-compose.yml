@@ -26,7 +26,6 @@ services:
     volumes:
 
       # Application state
-      - ./config:/app/config
       - ./database:/app/database
 
       # Whisper models
