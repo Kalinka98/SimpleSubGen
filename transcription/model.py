@@ -57,7 +57,11 @@ class FasterWhisperModel:
             raise RuntimeError("Whisper model is not loaded.")
 
         result = self._model.transcribe(
-            str(filepath), beam_size=1, vad_filter=True, word_timestamps=False
+            str(filepath),
+            beam_size=1,
+            vad_filter=True,
+            word_timestamps=False,
+            verbose=None,
         )
 
         return get_language(result.language)
@@ -94,10 +98,7 @@ class FasterWhisperModel:
         if self._model is None:
             raise RuntimeError("Whisper model is not loaded.")
 
-        kwargs = {
-            "beam_size": 5,
-            "vad": True,
-        }
+        kwargs = {"beam_size": 5, "vad": True, "verbose": None}
 
         if language is not None:
             kwargs["language"] = language.iso639_1
