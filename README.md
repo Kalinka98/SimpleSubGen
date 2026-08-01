@@ -71,10 +71,10 @@ services:
     volumes:
 
       # Application state
-      - ./database:/app/database
+      - ./simplesubgen/data:/data
 
       # Whisper models
-      - ./models:/models
+      - ./simplesubgen/models:/models
 
       # Media
       - ${MOVIES_PATH}:/movies
