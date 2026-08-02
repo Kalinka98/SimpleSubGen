@@ -113,7 +113,7 @@ class Worker:
             gc.collect()
 
             if sample is not None:
-                self.extractor.cleanup(sample)
+                self.extractor.cleanup(sample.parent)
 
             if audio is not None:
                 self.extractor.cleanup(audio)
