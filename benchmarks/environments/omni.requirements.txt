@@ -1,0 +1,16 @@
+-r common.requirements.txt
+# Native Transformers + experimental on-load NF4, not the upstream custom AWQ demo.
+transformers==4.52.3
+accelerate==1.12.0
+huggingface-hub==0.34.4
+bitsandbytes==0.47.0
+qwen-omni-utils==0.0.8
+torchaudio==2.6.0+cu124
+torchvision==0.21.0+cu124
+librosa==0.11.0
+soundfile==0.13.1
+# 14.4.0 has no usable wheel here and requires an FFmpeg 7 source toolchain.
+# 18.0.0 has a CPython 3.12 wheel and is also resolved by the Qwen ASR image.
+av==18.0.0
+pillow==11.1.0
+

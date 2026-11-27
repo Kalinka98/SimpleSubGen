@@ -3,7 +3,8 @@
 Application licensing does not relicense model weights. Initial use is personal/noncommercial.
 Check exact checkpoint terms before downloading or redistributing assets; retain required notices.
 Model weights are downloaded separately, never bundled automatically into the application image.
-Only V1 assets are used in Phase 0. Later candidates remain unselected experiments.
+Only V1 assets were used in Phase 0. Phase 1 adds isolated experimental adapters; no production
+winner is selected. The working V1 dependencies and original benchmark artifacts are preserved.
 
 | Candidate | Licence / restrictions | Experiment and compatibility |
 | --- | --- | --- |
@@ -12,7 +13,7 @@ Only V1 assets are used in Phase 0. Later candidates remain unselected experimen
 | [Parakeet TDT 0.6B V3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) | CC BY 4.0, attribution required | Supported European languages include Bulgarian/Italian, not Japanese; native word/segment timing. Isolate NeMo requirements. |
 | [Qwen3-ASR 1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) | Apache 2.0 | Italian/Japanese supported; Bulgarian absent from its documented list. Separate alignment capability. |
 | [TranslateGemma 4B](https://huggingface.co/google/translategemma-4b-it), [12B](https://huggingface.co/google/translategemma-12b-it) | Gemma terms, gated acceptance; preserve notices and usage restrictions | Official specialized translation template and bounded 2K input. Test 4B first, quantized 12B if feasible. Arbitrary system/JSON prompts are not assumed supported. |
-| [EuroLLM-9B-Instruct](https://huggingface.co/utter-project/EuroLLM-9B-Instruct) | Apache 2.0 | Bulgarian supported. Compare quantized translation on identical ASR and manually corrected inputs separately. |
+| [EuroLLM-9B-Instruct](https://huggingface.co/utter-project/EuroLLM-9B-Instruct) | Apache 2.0; checkpoint files currently require account-gated access | 35 languages including Bulgarian/Italian/English/German. Phase 1 uses experimental NF4 double quantization; compare frozen ASR and manually corrected inputs separately. |
 | [EuroLLM-22B-Instruct-2512](https://huggingface.co/utter-project/EuroLLM-22B-Instruct-2512) | Apache 2.0 on the inspected card; verify selected revision | Optional higher-capacity feasibility experiment, without an assumed shared-memory fit. |
 | [SeamlessM4T V2](https://huggingface.co/facebook/seamless-m4t-v2-large) | CC BY-NC 4.0 | Speech-to-English/Bulgarian candidate alongside source transcription. |
 | [Omni 3B](https://huggingface.co/Qwen/Qwen2.5-Omni-3B), [7B](https://huggingface.co/Qwen/Qwen2.5-Omni-7B) | 3B: Qwen Research; 7B: Apache 2.0. Do not substitute one licence for another | Early audio-only, direct audiovisual and candidate-verification experiments. Quantized execution and memory require measurement. |
@@ -46,3 +47,23 @@ replace speech evidence. Align source language only. No production winner is sel
 
 For later public-data checks, [FLEURS](https://huggingface.co/datasets/google/fleurs) lists
 CC BY 4.0. Keep its scores distinct from film/episode results and record dataset revisions.
+
+Phase 1 uses original Qwen2.5-Omni-7B weights with experimental bitsandbytes NF4, rather than the
+AWQ/GPTQ configuration behind the published memory tables. Visual/audio encoders are excluded
+from quantization and audio output is disabled at load time. Fit and compatibility still require
+measurement. See the [native Omni API](https://huggingface.co/docs/transformers/v4.52.3/model_doc/qwen2_5_omni)
+and [quantization documentation](https://huggingface.co/docs/transformers/v4.52.3/quantization/bitsandbytes).
+Bulgarian support is undocumented in the inspected Omni 2.5 card/paper; Bulgarian quality remains
+unverified. Do not substitute Qwen3-Omni's language list for Qwen2.5-Omni's evidence.
+TranslateGemma follows its 2K native template without arbitrary system/structured-context prompts.
+NLLB/Gemma context-only strategy is explicitly unsupported; joined blocks translate all their text.
+
+Candidate image recipes pin direct dependencies and save complete resolved dependency state
+after build; they are not completed transitive lockfiles. Qwen ASR has no native acoustic timing
+or confidence without a separate aligner; Parakeet evidence is retained only when its native decoder
+returns it. Decoded chunk coverage does not become acoustic timestamps.
+
+The local assembled NLLB directory combines tokenizer/config `f8d333a098d19b4fd9a8b18f94170487ad3f821d`
+with SafeTensors weights `a3e77be725cf30383f1faeb8d2f0b0ea98ac554e`. Offline execution works;
+numerical equivalence to a single upstream checkpoint is unverified. Record file hashes and this
+mixed provenance separately. Explicit SafeTensors loading is already restored in V1.

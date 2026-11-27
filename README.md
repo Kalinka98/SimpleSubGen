@@ -28,9 +28,11 @@ python3 -m benchmarks doctor
 python3 -m benchmarks --help
 ```
 
-Read the [preparation and reference guide](docs/benchmarking.md) before inference. The
-[implementation plan](PLAN.md) stops at Phase 0 for review; alternative-model experiments and
-library migration are later, separately reviewed work.
+Read the [baseline guide](docs/benchmarking.md) and [Phase 1 experiment commands](docs/phase1-experiments.md)
+before inference. Experimental ASR, translation and audiovisual adapters reuse saved artifacts in
+isolated offline runtimes. See the [implementation report](docs/phase1-report.md) for measured
+results and remaining setup requirements. The [plan](PLAN.md) requires review before production
+integration, a combined V2 episode or library migration.
 
 ## Requirements
 

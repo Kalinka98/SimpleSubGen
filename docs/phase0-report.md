@@ -1,5 +1,8 @@
 # Phase 0 implementation report — 27 November 2026
 
+Historical implementation snapshot: subsequent owner-run GPU/clip/full-episode results completed
+Phase 0. See the [Phase 1 report](phase1-report.md) for current runtime evidence and authorization.
+
 The minimal benchmark tooling is implemented. Real V1 GPU quality/runtime measurements and the
 actual library inventory remain outstanding. No claim of improved subtitle quality or model
 feasibility is made. Work stops here for review before Phase 1.

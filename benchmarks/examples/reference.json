@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
+  "kind": "reference",
   "language": "en",
   "segments": [
     {"start": 0.5, "end": 2.0, "text": "Replace this with verified speech."},

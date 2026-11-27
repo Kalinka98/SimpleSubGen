@@ -14,7 +14,7 @@ from .runner import run_experiment
 
 
 def parser() -> argparse.ArgumentParser:
-    app = argparse.ArgumentParser(description="Local, isolated SimpleSubGen V1 benchmarks")
+    app = argparse.ArgumentParser(description="Local SimpleSubGen baseline and isolated model experiments")
     commands = app.add_subparsers(dest="command", required=True)
     diagnostic = commands.add_parser("doctor", help="Read-only runtime/cache diagnostics")
     diagnostic.add_argument("--gpu-smoke", action="store_true", help="Explicit tiny CUDA test")
@@ -51,6 +51,9 @@ def parser() -> argparse.ArgumentParser:
     comparison = commands.add_parser("compare", help="Compare identical-input groups without ranking")
     comparison.add_argument("runs", nargs="+", type=Path)
     comparison.add_argument("--output", type=Path)
+    from .experiment_cli import add_commands
+
+    add_commands(commands)
     return app
 
 
@@ -117,6 +120,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "compare":
             _emit(compare_runs(args.runs), args.output)
             return 0
+        if args.command.startswith("experiment-"):
+            from .experiment_cli import dispatch
+
+            return dispatch(args)
         options = {
             "allow_download": args.allow_download,
             "min_available_ram_mib": args.min_available_ram_mib,

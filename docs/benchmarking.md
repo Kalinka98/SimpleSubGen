@@ -1,5 +1,9 @@
 # Phase 0 benchmarking
 
+Phase 0 is complete. For new candidate work use the [Phase 1 guide](phase1-experiments.md),
+which separates preparation from offline inference and uses task-specific output mounts. Keep
+corrected translation sources and evaluation references unavailable to ASR containers.
+
 These commands are independent of the production service. They never start `main.py`, the scanner,
 scheduler or production database. Run from the repository root. Finish environment preparation
 and select the sample before expensive execution; stop after Phase 0 for review.

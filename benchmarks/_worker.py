@@ -3,7 +3,12 @@
 import sys
 from pathlib import Path
 
-from .baseline import execute
-
 if __name__ == "__main__":
-    execute(Path(sys.argv[1]).resolve())
+    from .artifacts import read_json
+
+    directory = Path(sys.argv[1]).resolve()
+    if "experiment" in read_json(directory / "request.json"):
+        from .experiments import execute
+    else:
+        from .baseline import execute
+    execute(directory)

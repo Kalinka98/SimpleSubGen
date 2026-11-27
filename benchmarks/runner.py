@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -12,6 +13,18 @@ from pathlib import Path
 
 from .artifacts import create_run, read_json, utc_now, write_json
 from .telemetry import available_ram_bytes, stop_process, supervise
+
+
+def container_limits() -> dict:
+    """Record observable cgroup v2 ceilings separately from application measurements."""
+    result = {}
+    for name in ("memory.max", "memory.swap.max", "cpu.max"):
+        try:
+            value = (Path("/sys/fs/cgroup") / name).read_text().strip()
+            result[name] = {"value": value, "reason": None}
+        except OSError as exc:
+            result[name] = {"value": None, "reason": str(exc)}
+    return result
 
 
 def validate_bounds(start: float, duration: float | None) -> None:
@@ -39,10 +52,14 @@ def run_experiment(
     allow_download: bool = False,
     min_available_ram_mib: int = 2048,
     min_free_disk_gib: float = 2.0,
+    experiment: dict | None = None,
 ) -> Path:
     validate_bounds(start, duration)
-    if mode not in {"run", "transcribe", "translate"}:
+    if mode not in {"run", "transcribe", "translate", "experiment-translate",
+                    "experiment-asr", "experiment-av"}:
         raise ValueError("Unknown experiment mode")
+    if mode.startswith("experiment-") != (experiment is not None):
+        raise ValueError("Experimental modes require an explicit experimental request")
     if min_available_ram_mib < 0 or not math.isfinite(min_free_disk_gib) or min_free_disk_gib < 0:
         raise ValueError("Resource reserves must be finite and nonnegative")
     run_dir, manifest = create_run(output_root, source, mode)
@@ -51,6 +68,11 @@ def run_experiment(
         "start": start, "duration": duration, "language": language, "targets": targets,
         "allow_download": allow_download,
     }
+    if experiment is not None:
+        if allow_download:
+            raise ValueError("Experimental inference is offline; prepare assets separately")
+        request["experiment"] = experiment
+        manifest["experiment"] = {"task": experiment["task"], "backend": experiment["backend"]}
     manifest.update(sample_id=sample_id, execution={
         "offline_requested": not allow_download,
         "network_sandbox": False,
@@ -62,6 +84,16 @@ def run_experiment(
     started = time.perf_counter()
     process = None
     try:
+        if experiment is not None:
+            # HF offline flags do not cover Torch Hub or every auxiliary library.
+            # Require a loopback-only namespace rather than trusting library settings.
+            interfaces = [name for _, name in socket.if_nameindex()]
+            manifest["execution"]["container_limits"] = container_limits()
+            manifest["execution"]["network_interfaces"] = interfaces
+            manifest["execution"]["network_sandbox"] = bool(interfaces) and set(interfaces) <= {"lo"}
+            write_json(run_dir / "manifest.json", manifest)
+            if not manifest["execution"]["network_sandbox"]:
+                raise RuntimeError("Experimental inference requires a loopback-only network namespace; use Docker --network none")
         available = available_ram_bytes()
         if available is not None and available < min_available_ram_mib * 1024**2:
             raise RuntimeError("Insufficient available host RAM for the configured reserve")
@@ -78,7 +110,11 @@ def run_experiment(
                 stdout=log, stderr=subprocess.STDOUT, env=environment,
                 start_new_session=True,
             )
-            resources = supervise(process, run_dir, min_available_ram_mib, min_free_disk_gib)
+            if experiment is None:
+                resources = supervise(process, run_dir, min_available_ram_mib, min_free_disk_gib)
+            else:
+                resources = supervise(process, run_dir, min_available_ram_mib, min_free_disk_gib,
+                                      experiment.get("min_free_vram_mib", 0))
         manifest = read_json(run_dir / "manifest.json")
         manifest["resources"] = resources
         manifest["worker_exit_code"] = process.wait()

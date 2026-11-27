@@ -85,6 +85,7 @@ def supervise(
     run_dir: Path,
     min_available_ram_mib: int = 2048,
     min_free_disk_gib: float = 2.0,
+    min_free_vram_mib: int = 0,
 ) -> dict:
     result = {
         "peak_process_tree_rss_bytes": None,
@@ -144,6 +145,10 @@ def supervise(
                     if device["error"] or apps["error"]:
                         result["process_gpu_memory_error"] = device["error"] or apps["error"]
                         gpu_enabled = False
+                        if min_free_vram_mib:
+                            result["guard_error"] = "GPU reserve cannot be verified: telemetry unavailable"
+                            stop_process(process)
+                            break
                     else:
                         devices = list(csv.reader(io.StringIO(device["stdout"])))
                         valid = [row for row in devices if len(row) == 2
@@ -159,6 +164,14 @@ def supervise(
                                 if result["minimum_device_free_memory_mib"] is not None else free,
                                 free,
                             )
+                            if min_free_vram_mib and min(float(row[1]) for row in valid) < min_free_vram_mib:
+                                result["guard_error"] = "GPU free memory crossed the configured reserve"
+                                stop_process(process)
+                                break
+                        elif min_free_vram_mib:
+                            result["guard_error"] = "GPU reserve cannot be verified: no valid devices"
+                            stop_process(process)
+                            break
                         allocated, valid_apps = 0.0, True
                         for row in csv.reader(io.StringIO(apps["stdout"])):
                             if len(row) != 2 or not row[0].strip().isdigit():

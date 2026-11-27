@@ -10,8 +10,10 @@ Keep inference local and offline after asset preparation. Preserve original medi
 subtitles. Model licences remain separate from the MIT application; initial use is personal and
 noncommercial. Keep `TARGET_LANGUAGES=en,bg` and the existing audio-language preference setting.
 
-Phase 0 is authorized. Stop for review after Phase 0. Never commit, push, start later experiments,
-publish experimental subtitles beside media, or start library migration automatically.
+Phase 0 is complete and reviewed, including offline GPU inference and the complete Italian episode.
+Phase 1 isolated experiments are authorized. Stop for review before constructing a combined V2
+episode or integrating models into production. Never commit, push, publish experimental subtitles
+beside media, or start library migration automatically.
 
 ## Implementation order
 
@@ -83,3 +85,28 @@ commands, reference preparation, next experiments and blockers. Infrastructure r
 imply successful GPU inference or measured quality improvements.
 
 See [preparation instructions](docs/benchmarking.md) and the [model register](docs/model-register.md).
+
+## Authorized Phase 1
+
+Prioritize NLLB sentence/block experiments, then TranslateGemma 4B, NF4 EuroLLM-9B,
+Parakeet TDT V3, Qwen3-ASR 1.7B and bounded Omni audio/audiovisual/verification feasibility.
+Compare every compatible candidate on identical frozen inputs; keep corrected translation inputs
+separate. Compare direct Bulgarian with English pivoting. No confidence routing, candidate
+reconciliation, production profiles or model promotion is authorized by these experiments.
+
+The independent experimental CLI reuses Phase 0 artifacts read-only. It never duplicates the
+complete episode WAV. Translation outputs retain stable source membership and raw failures;
+source spans are not subtitle alignment. NLLB/Gemma use native translation formats; neighboring
+instructions/structured mapping are an explicit EuroLLM experiment, with strict validation.
+Quantization, chunking, decoding and grouping are recorded experiment variables.
+
+Italian remains qualitative without independently verified references. Repetition, expansion,
+length limits, script hints, names/negation hints and mapping diagnostics screen for review only.
+Preserve bad outputs and record native stopping evidence before attributing the 255-repeat failures
+to generation limits. Do not infer accuracy from model corrections or verification opinions.
+
+Use separate candidate images, prepare assets with no media mounted, then disable networking for
+inference. Preserve the working V1 dependency stack and mixed-snapshot NLLB provenance. Actual
+candidate build/inference results and outstanding compatibility risks must be reported separately.
+
+See [Phase 1 commands](docs/phase1-experiments.md) and [implementation report](docs/phase1-report.md).

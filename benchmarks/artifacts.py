@@ -125,7 +125,7 @@ def create_run(output_root: Path, source: Path, mode: str) -> tuple[Path, dict[s
     if not source.is_file():
         raise ValueError("Input must be a file")
     output_root = output_root.resolve()
-    if mode != "translate" and output_root.is_relative_to(source.parent):
+    if mode not in {"translate", "experiment-translate"} and output_root.is_relative_to(source.parent):
         raise ValueError("Choose application storage outside the input's media directory")
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid4().hex[:12]
     run_dir = output_root / "runs" / run_id

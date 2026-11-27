@@ -1,0 +1,7 @@
+# Shared preparation/runtime dependencies for candidate images, separate from V1.
+# These are direct pins; the built image records the complete resolved environment.
+--extra-index-url https://download.pytorch.org/whl/cu124
+torch==2.6.0+cu124
+numpy==1.26.4
+safetensors==0.8.0
+

@@ -1,0 +1,12 @@
+-r common.requirements.txt
+# These two versions are exact upstream qwen-asr 0.0.6 requirements.
+qwen-asr==0.0.6
+transformers==4.57.6
+accelerate==1.12.0
+huggingface-hub==0.34.4
+qwen-omni-utils==0.0.8
+torchaudio==2.6.0+cu124
+torchvision==0.21.0+cu124
+librosa==0.11.0
+soundfile==0.13.1
+
