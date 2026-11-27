@@ -1,0 +1,159 @@
+"""Explicit benchmark commands, independent of the production Typer application."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .artifacts import read_json, select_sample, write_json, write_text
+from .evaluation import compare_runs, evaluate_run, render_report
+from .inspection import doctor, inventory
+from .runner import run_experiment
+
+
+def parser() -> argparse.ArgumentParser:
+    app = argparse.ArgumentParser(description="Local, isolated SimpleSubGen V1 benchmarks")
+    commands = app.add_subparsers(dest="command", required=True)
+    diagnostic = commands.add_parser("doctor", help="Read-only runtime/cache diagnostics")
+    diagnostic.add_argument("--gpu-smoke", action="store_true", help="Explicit tiny CUDA test")
+    diagnostic.add_argument("--model-path", action="append", type=Path)
+    diagnostic.add_argument("--output", type=Path)
+    listing = commands.add_parser("inventory", help="Probe explicit roots; never queue inference")
+    listing.add_argument("roots", nargs="+", type=Path)
+    listing.add_argument("--output", type=Path)
+    for mode in ("run", "transcribe", "translate"):
+        sub = commands.add_parser(mode, help=f"Explicit V1 {mode} in a unique run directory")
+        if mode == "run":
+            source = sub.add_mutually_exclusive_group(required=True)
+            source.add_argument("--file", type=Path)
+            source.add_argument("--manifest", type=Path)
+            sub.add_argument("--sample", help="Exactly one manifest sample; no automatic sweep")
+            sub.add_argument("--start", type=float)
+            sub.add_argument("--duration", type=float)
+        elif mode == "transcribe":
+            sub.add_argument("--audio", required=True, type=Path)
+            sub.add_argument("--language", help="Optional explicit source language")
+        else:
+            sub.add_argument("--transcript", required=True, type=Path)
+        if mode != "transcribe":
+            sub.add_argument("--targets", help="Comma-separated targets; otherwise existing config")
+        sub.add_argument("--output-root", type=Path, default=Path("data/benchmarks"))
+        sub.add_argument("--allow-download", action="store_true",
+                         help="Allow online asset setup; this also executes real inference")
+        sub.add_argument("--min-available-ram-mib", type=int, default=2048)
+        sub.add_argument("--min-free-disk-gib", type=float, default=2.0)
+    evaluation = commands.add_parser("evaluate", help="Evaluator-only reference access")
+    evaluation.add_argument("--run", required=True, type=Path)
+    evaluation.add_argument("--reference", type=Path)
+    evaluation.add_argument("--output", type=Path)
+    comparison = commands.add_parser("compare", help="Compare identical-input groups without ranking")
+    comparison.add_argument("runs", nargs="+", type=Path)
+    comparison.add_argument("--output", type=Path)
+    return app
+
+
+def _check_export(output: Path) -> None:
+    if output.suffix.lower() != ".json":
+        raise ValueError("Report exports must use a .json path")
+    for path in (output, output.with_suffix(".md")):
+        if path.exists() or path.is_symlink():
+            raise FileExistsError(f"Refusing to overwrite {path}; choose a new report path")
+
+
+def _emit(report: dict, output: Path | None) -> None:
+    if output:
+        _check_export(output)
+        write_json(output, report)
+        if report["kind"] in {"evaluation", "comparison"}:
+            write_text(output.with_suffix(".md"), render_report(report))
+        else:
+            write_text(output.with_suffix(".md"), "# Benchmark " + report["kind"] + "\n\n```json\n"
+                       + json.dumps(report.get("summary", report), ensure_ascii=False, indent=2)
+                       + "\n```\n")
+        print(f"Report: {output.resolve()}")
+    elif report["kind"] in {"evaluation", "comparison"}:
+        print(render_report(report))
+    else:
+        print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
+
+
+def _save_evaluation(run_dir: Path, reference: Path | None = None) -> dict:
+    if read_json(run_dir / "manifest.json").get("kind") != "run":
+        raise ValueError("Evaluation requires an existing benchmark run")
+    report = evaluate_run(run_dir, reference)
+    for name in ("evaluation.json", "evaluation.md"):
+        path = run_dir / name
+        if path.is_symlink():
+            raise ValueError("Evaluation destination must not be a symlink")
+    write_json(run_dir / "evaluation.json", report)
+    write_text(run_dir / "evaluation.md", render_report(report))
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    app = parser()
+    args = app.parse_args(argv)
+    try:
+        if args.command == "doctor":
+            _emit(doctor(args.gpu_smoke, args.model_path), args.output)
+            return 0  # Findings, including missing GPU, are in the report.
+        if args.command == "inventory":
+            if args.output and any(args.output.resolve().is_relative_to(root.resolve())
+                                   for root in args.roots if root.is_dir()):
+                raise ValueError("Inventory reports must be outside the inventoried media roots")
+            if args.output:
+                _check_export(args.output)
+            report = inventory(args.roots)
+            _emit(report, args.output)
+            return int(bool(report["errors"] or report["summary"]["probe_failures"]))
+        if args.command == "evaluate":
+            if args.output:
+                _check_export(args.output)
+            report = _save_evaluation(args.run.resolve(), args.reference)
+            _emit(report, args.output)
+            return int(bool(report["issues"] or report["status"] == "unreadable"))
+        if args.command == "compare":
+            _emit(compare_runs(args.runs), args.output)
+            return 0
+        options = {
+            "allow_download": args.allow_download,
+            "min_available_ram_mib": args.min_available_ram_mib,
+            "min_free_disk_gib": args.min_free_disk_gib,
+        }
+        if args.command == "run":
+            if args.manifest:
+                if not args.sample or args.start is not None or args.duration is not None:
+                    raise ValueError("Manifest execution requires --sample and uses manifest bounds")
+                sample = select_sample(args.manifest, args.sample)
+                source = Path(sample.pop("file"))
+                options.update(sample)
+            else:
+                if args.sample:
+                    raise ValueError("--sample requires --manifest")
+                source = args.file
+                options.update(start=args.start if args.start is not None else 0.0,
+                               duration=args.duration)
+            options["targets"] = args.targets
+        elif args.command == "transcribe":
+            source = args.audio
+            options["language"] = args.language
+        else:
+            source = args.transcript
+            options["targets"] = args.targets
+        run_dir = run_experiment(source, args.command, args.output_root, **options)
+        _save_evaluation(run_dir)
+        manifest = read_json(run_dir / "manifest.json")
+        print(f"Run: {run_dir}")
+        print(f"Status: {manifest['status']}")
+        if manifest["error"]:
+            print(manifest["error"], file=sys.stderr)
+        return 0 if manifest["status"] == "complete" else 1
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"benchmark error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

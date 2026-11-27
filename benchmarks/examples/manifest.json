@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "samples": [
+    {
+      "id": "en-clear",
+      "media_path": "/media/REPLACE_EnglishFilm.mkv",
+      "start_seconds": 60,
+      "duration_seconds": 45,
+      "source_language": "en",
+      "edition": "REPLACE exact release",
+      "tags": [
+        "clear-dialogue"
+      ]
+    },
+    {
+      "id": "en-effects",
+      "media_path": "/media/REPLACE_EnglishFilm.mkv",
+      "start_seconds": 600,
+      "duration_seconds": 60,
+      "source_language": "en",
+      "edition": "REPLACE exact release",
+      "tags": [
+        "effects",
+        "music",
+        "shouting"
+      ]
+    },
+    {
+      "id": "en-quiet",
+      "media_path": "/media/REPLACE_EnglishFilm.mkv",
+      "start_seconds": 1200,
+      "duration_seconds": 45,
+      "source_language": "en",
+      "edition": "REPLACE exact release",
+      "tags": [
+        "quiet-speech",
+        "names"
+      ]
+    },
+    {
+      "id": "de-clear",
+      "media_path": "/media/REPLACE_GermanEpisode.mkv",
+      "start_seconds": 60,
+      "duration_seconds": 45,
+      "source_language": "de",
+      "edition": "REPLACE exact release",
+      "tags": [
+        "clear-dialogue"
+      ]
+    },
+    {
+      "id": "de-emotional",
+      "media_path": "/media/REPLACE_GermanEpisode.mkv",
+      "start_seconds": 600,
+      "duration_seconds": 60,
+      "source_language": "de",
+      "edition": "REPLACE exact release",
+      "tags": [
+        "emotional-speech",
+        "overlap"
+      ]
+    },
+    {
+      "id": "de-terminology",
+      "media_path": "/media/REPLACE_GermanEpisode.mkv",
+      "start_seconds": 1200,
+      "duration_seconds": 45,
+      "source_language": "de",
+      "edition": "REPLACE exact release",
+      "tags": [
+        "names",
+        "terminology"
+      ]
+    },
+    {
+      "id": "bg-clear",
+      "media_path": "/media/REPLACE_BulgarianEpisode.mkv",
+      "start_seconds": 60,
+      "duration_seconds": 45,
+      "source_language": "bg",
+      "edition": "REPLACE exact release",
+      "tags": [
+        "clear-dialogue"
+      ]
+    },
+    {
+      "id": "bg-slang",
+      "media_path": "/media/REPLACE_BulgarianEpisode.mkv",
+      "start_seconds": 600,
+      "duration_seconds": 60,
+      "source_language": "bg",
+      "edition": "REPLACE exact release",
+      "tags": [
+        "slang",
+        "profanity",
+        "rapid-speech"
+      ]
+    },
+    {
+      "id": "bg-phone",
+      "media_path": "/media/REPLACE_BulgarianEpisode.mkv",
+      "start_seconds": 1200,
+      "duration_seconds": 45,
+      "source_language": "bg",
+      "edition": "REPLACE exact release",
+      "tags": [
+        "telephone",
+        "quiet-speech"
+      ]
+    },
+    {
+      "id": "it-clear",
+      "media_path": "/media/REPLACE_ItalianEpisode.mkv",
+      "start_seconds": 60,
+      "duration_seconds": 45,
+      "source_language": "it",
+      "edition": "REPLACE exact release",
+      "tags": [
+        "clear-dialogue",
+        "qualitative"
+      ]
+    },
+    {
+      "id": "it-overlap",
+      "media_path": "/media/REPLACE_ItalianEpisode.mkv",
+      "start_seconds": 600,
+      "duration_seconds": 60,
+      "source_language": "it",
+      "edition": "REPLACE exact release",
+      "tags": [
+        "overlap",
+        "rapid-speech",
+        "qualitative"
+      ]
+    },
+    {
+      "id": "it-effects",
+      "media_path": "/media/REPLACE_ItalianEpisode.mkv",
+      "start_seconds": 1200,
+      "duration_seconds": 45,
+      "source_language": "it",
+      "edition": "REPLACE exact release",
+      "tags": [
+        "effects",
+        "music",
+        "qualitative"
+      ]
+    },
+    {
+      "id": "it-full-episode",
+      "media_path": "/media/REPLACE_ItalianEpisode.mkv",
+      "source_language": "it",
+      "edition": "REPLACE exact release",
+      "tags": [
+        "full-episode",
+        "qualitative"
+      ]
+    }
+  ]
+}

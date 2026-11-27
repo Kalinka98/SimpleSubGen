@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "kind": "transcript",
+  "language": "it",
+  "input_provenance": "manually_corrected",
+  "input_identity": {
+    "path": "/media/REPLACE_ItalianEpisode.mkv",
+    "clip_start_seconds": 60,
+    "clip_duration_seconds": 10,
+    "edition": "REPLACE with exact release; example text is not a reference"
+  },
+  "segments": [
+    {"start": 0.5, "end": 2.5, "text": "Dobbiamo parlare."},
+    {"start": 3.0, "end": 5.5, "text": "Ti ascolto."}
+  ]
+}

@@ -18,6 +18,20 @@ language, it translates the transcript with Meta's NLLB model.
 - NVIDIA GPU acceleration
 - Docker and local Python workflows
 
+## Experimental V2 baseline tools
+
+Phase 0 provides a separate, explicit benchmark CLI. It does not start the service or publish
+subtitles beside media:
+
+```bash
+python3 -m benchmarks doctor
+python3 -m benchmarks --help
+```
+
+Read the [preparation and reference guide](docs/benchmarking.md) before inference. The
+[implementation plan](PLAN.md) stops at Phase 0 for review; alternative-model experiments and
+library migration are later, separately reviewed work.
+
 ## Requirements
 
 ### Docker
