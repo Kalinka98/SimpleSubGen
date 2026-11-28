@@ -1,5 +1,10 @@
 # Local reference dataset and next audio experiments
 
+For the subsequently authorized twelve-scene development preparation, explicit reference revisions,
+local listening sheets and resumable five-condition batch, see
+[expanded reference-backed ASR evaluation](expanded-asr-evaluation.md). Black Mirror and Rick and
+Morty remain independent holdout titles; new embedded references remain unverified.
+
 For the subsequently prepared Groundhog Day 02 sample, see the
 [targeted overlap replay workflow](overlap-reconciliation.md). Existing raw hypotheses can be
 reconciled and evaluated without further GPU inference or media extraction.

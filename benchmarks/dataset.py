@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 import re
+import shutil
 import subprocess
 from collections import Counter
 from pathlib import Path
@@ -134,7 +135,11 @@ def title_identity(path: str) -> dict:
         title = re.split(r"\bS\d{1,3}E\d{1,3}\b", media.stem, flags=re.IGNORECASE)[0].strip(" -._")
     else:
         parent = media.parent.name
-        title = media.stem if parent.casefold() in {"", "media", "movies", "films", "videos"} else parent
+        title = (
+            media.stem
+            if parent.casefold() in {"", "media", "movies", "films", "videos"}
+            else parent
+        )
     return {
         "title": title,
         "title_id": hashlib.sha256(title.casefold().encode()).hexdigest()[:12],
@@ -555,6 +560,179 @@ def _output_safe(output: Path, media: Path) -> None:
         raise ValueError("Dataset storage must be outside the source media directory")
 
 
+def _validated_reference_cache(
+    sample: Path, media: dict, selections: dict, split: str, timeline_origin: float
+) -> dict:
+    """Validate native reference backups before reusing them for another interval.
+
+    Only original full tracks are copied. Manifest-pinned original clip metadata
+    binds their provenance; reviewed text is never reused. Every new clip keeps
+    its own audio and reference IDs. Recorded extraction parameters must match.
+    """
+    sample = Path(sample).resolve(strict=True)
+    manifest_path = sample / "manifest.json"
+    previous = read_json(manifest_path)
+    if (
+        previous.get("kind") != "dataset_sample"
+        or previous.get("status") != "complete"
+        or not previous.get("source_unchanged_verified")
+        or previous.get("split", "development") != split
+        or previous.get("media", {}).get("sha256") != media["sha256"]
+        or previous.get("selection", {}).get("container_start_time_seconds") != timeline_origin
+    ):
+        raise ValueError(
+            "Reference cache requires complete preparation, same media SHA256, split and container clock"
+        )
+    files, originals = {}, {}
+    cached_media = previous["media"]["path"]
+    commands = previous.get("commands", [])
+    if previous.get("streams", {}) != selections:
+        raise ValueError(
+            "Reference cache stream identity does not match the exact selected streams"
+        )
+    for language in ("en", "bg"):
+        full_path = sample / "references" / f"full.{language}.reference.json"
+        if full_path.is_symlink():
+            raise ValueError("Reference cache metadata must be a regular local backup")
+        full = read_json(full_path)
+        provenance = full.get("provenance", {})
+        if (
+            full.get("kind") != "reference"
+            or full.get("quality_tier") != "unverified_embedded"
+            or full.get("timeline") != "original_media"
+            or full.get("reviews")
+            or provenance.get("source_media_sha256") != media["sha256"]
+            or provenance.get("stream") != selections[language]
+        ):
+            raise ValueError(
+                "Reference cache must retain unreviewed original-media subtitle provenance"
+            )
+        clip_path = sample / "references" / f"clip.{language}.reference.json"
+        recorded_clip = previous.get("artifacts", {}).get(f"reference_{language}", {})
+        clip = read_json(clip_path)
+        clip_hash = sha256_file(clip_path)
+        if (
+            clip_path.is_symlink()
+            or recorded_clip.get("path") != str(clip_path.relative_to(sample))
+            or recorded_clip.get("sha256") != clip_hash
+            or clip.get("quality_tier") != "unverified_embedded"
+            or clip.get("provenance") != provenance
+        ):
+            raise ValueError(
+                "Reference cache full provenance differs from the manifest-pinned original reference"
+            )
+        files[clip_path.name] = {"path": str(clip_path), "sha256": clip_hash}
+        index = selections[language]["index"]
+        names = {
+            "original_track_sha256": f"full.{language}.original.mks",
+            "original_packets_sha256": f"full.{language}.source-packets.json",
+            "converted_srt_sha256": f"full.{language}.converted.srt",
+        }
+        for hash_key, name in names.items():
+            path = sample / "references" / name
+            if path.is_symlink() or path.resolve().parent != (sample / "references").resolve():
+                raise ValueError("Reference cache payload must be a regular local backup")
+            actual = sha256_file(path)
+            if actual != provenance.get(hash_key):
+                raise ValueError(f"Reference cache artifact SHA256 mismatch: {name}")
+            files[name] = {"path": str(path), "sha256": actual}
+        original = str(sample / "references" / names["original_track_sha256"])
+        converted = str(sample / "references" / names["converted_srt_sha256"])
+        required = [
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-nostdin",
+                "-n",
+                "-copyts",
+                "-i",
+                cached_media,
+                "-map",
+                f"0:{index}",
+                "-c:s",
+                "copy",
+                "-avoid_negative_ts",
+                "disabled",
+                "-f",
+                "matroska",
+                original,
+            ],
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-select_streams",
+                str(index),
+                "-show_streams",
+                "-show_packets",
+                "-show_data",
+                "-of",
+                "json",
+                cached_media,
+            ],
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-nostdin",
+                "-n",
+                "-copyts",
+                "-i",
+                cached_media,
+                "-map",
+                f"0:{index}",
+                "-c:s",
+                "srt",
+                "-avoid_negative_ts",
+                "disabled",
+                converted,
+            ],
+        ]
+        # A reused sample preserves the original extraction commands in its cache
+        # lineage; validate that source instead of inventing new extraction runs.
+        historical = previous.get("reference_cache_reuse", {}).get("extraction_commands", [])
+        matched = []
+        for expected in required:
+            match = next(
+                (
+                    command
+                    for command in commands + historical
+                    if command == expected
+                    or (
+                        expected[0] == "ffmpeg"
+                        and command[:-1] == expected[:-1]
+                        and Path(command[-1]).name == Path(expected[-1]).name
+                    )
+                ),
+                None,
+            )
+            if match is None:
+                raise ValueError(
+                    "Reference cache extraction configuration does not match native backup parameters"
+                )
+            matched.append(match)
+        packets = read_json(sample / "references" / names["original_packets_sha256"])
+        if (
+            packets.get("source_media_sha256") != media["sha256"]
+            or packets.get("stream_index") != index
+        ):
+            raise ValueError("Reference cache original packet stream/media identity mismatch")
+        files[full_path.name] = {"path": str(full_path), "sha256": sha256_file(full_path)}
+        originals[language] = matched
+    return {
+        "source_sample": str(sample),
+        "source_manifest_sha256": sha256_file(manifest_path),
+        "media_sha256": media["sha256"],
+        "streams": selections,
+        "files": files,
+        "extraction_commands": [
+            command for language in ("en", "bg") for command in originals[language]
+        ],
+        "note": "SHA256-validated immutable copies of full native tracks, original packet dumps and conversions; fresh clip references, no review promotion",
+    }
+
+
 def prepare_sample(
     media_path: Path,
     audio_stream: int,
@@ -568,6 +746,7 @@ def prepare_sample(
     sample_id: str | None = None,
     known_ai: list[dict] | None = None,
     split: str = "development",
+    reference_cache: Path | None = None,
 ) -> Path:
     """Extract one explicit selection only; source media is always opened read-only.
 
@@ -696,6 +875,13 @@ def prepare_sample(
     try:
         before = file_identity(media_path)
         manifest["media"] = before
+        cached = (
+            _validated_reference_cache(reference_cache, before, selections, split, timeline_origin)
+            if reference_cache is not None
+            else None
+        )
+        if cached:
+            manifest["reference_cache_reuse"] = cached
         pcm = audio_dir / "audio.wav"
         run(
             [
@@ -787,76 +973,90 @@ def prepare_sample(
         clipped = {}
         for language, index in (("en", english_stream), ("bg", bulgarian_stream)):
             original = references / f"full.{language}.original.mks"
-            run(
-                [
-                    "ffmpeg",
-                    "-v",
-                    "error",
-                    "-nostdin",
-                    "-n",
-                    "-copyts",
-                    "-i",
-                    str(media_path),
-                    "-map",
-                    f"0:{index}",
-                    "-c:s",
-                    "copy",
-                    "-avoid_negative_ts",
-                    "disabled",
-                    "-f",
-                    "matroska",
-                    str(original),
-                ]
-            )
-            packet_data = json.loads(
+            packets_path = references / f"full.{language}.source-packets.json"
+            converted = references / f"full.{language}.converted.srt"
+            if cached:
+                for destination in (original, packets_path, converted):
+                    source = cached["files"][destination.name]
+                    shutil.copyfile(source["path"], destination)
+                    if sha256_file(destination) != source["sha256"]:
+                        raise ValueError("Reference cache copy SHA256 mismatch")
+                    manifest["reference_cache_reuse"].setdefault("copies", []).append(
+                        {
+                            "source": source["path"],
+                            "destination": str(destination),
+                            "sha256": source["sha256"],
+                        }
+                    )
+            else:
                 run(
                     [
-                        "ffprobe",
+                        "ffmpeg",
                         "-v",
                         "error",
-                        "-select_streams",
-                        str(index),
-                        "-show_streams",
-                        "-show_packets",
-                        "-show_data",
-                        "-of",
-                        "json",
+                        "-nostdin",
+                        "-n",
+                        "-copyts",
+                        "-i",
                         str(media_path),
+                        "-map",
+                        f"0:{index}",
+                        "-c:s",
+                        "copy",
+                        "-avoid_negative_ts",
+                        "disabled",
+                        "-f",
+                        "matroska",
+                        str(original),
                     ]
                 )
-            )
-            packets_path = references / f"full.{language}.source-packets.json"
-            write_json(
-                packets_path,
-                {
-                    "schema_version": 1,
-                    "kind": "original_subtitle_packets",
-                    "source_media_sha256": before["sha256"],
-                    "stream_index": index,
-                    "note": "Original encoded packet payload hexdumps and source PTS/DTS/duration, plus codec extradata; no text normalization",
-                    **packet_data,
-                },
-            )
-            converted = references / f"full.{language}.converted.srt"
-            run(
-                [
-                    "ffmpeg",
-                    "-v",
-                    "error",
-                    "-nostdin",
-                    "-n",
-                    "-copyts",
-                    "-i",
-                    str(media_path),
-                    "-map",
-                    f"0:{index}",
-                    "-c:s",
-                    "srt",
-                    "-avoid_negative_ts",
-                    "disabled",
-                    str(converted),
-                ]
-            )
+                packet_data = json.loads(
+                    run(
+                        [
+                            "ffprobe",
+                            "-v",
+                            "error",
+                            "-select_streams",
+                            str(index),
+                            "-show_streams",
+                            "-show_packets",
+                            "-show_data",
+                            "-of",
+                            "json",
+                            str(media_path),
+                        ]
+                    )
+                )
+                write_json(
+                    packets_path,
+                    {
+                        "schema_version": 1,
+                        "kind": "original_subtitle_packets",
+                        "source_media_sha256": before["sha256"],
+                        "stream_index": index,
+                        "note": "Original encoded packet payload hexdumps and source PTS/DTS/duration, plus codec extradata; no text normalization",
+                        **packet_data,
+                    },
+                )
+                run(
+                    [
+                        "ffmpeg",
+                        "-v",
+                        "error",
+                        "-nostdin",
+                        "-n",
+                        "-copyts",
+                        "-i",
+                        str(media_path),
+                        "-map",
+                        f"0:{index}",
+                        "-c:s",
+                        "srt",
+                        "-avoid_negative_ts",
+                        "disabled",
+                        str(converted),
+                    ]
+                )
             cues = parse_srt(converted.read_text(encoding="utf-8-sig"))
             provenance = {
                 "dataset_split": split,
@@ -957,6 +1157,12 @@ def review_reference(
     result = dict(reference)
     if corrected_path:
         corrected = read_json(corrected_path)
+        if "parent_reference_sha256" in corrected and corrected[
+            "parent_reference_sha256"
+        ] != sha256_file(reference_path):
+            raise ValueError(
+                "Corrections parent_reference_sha256 does not match the selected reference revision"
+            )
         result["segments"] = validate_segments(corrected.get("segments"))
         if "unintelligible_intervals" in corrected:
             result["unintelligible_intervals"] = corrected["unintelligible_intervals"]

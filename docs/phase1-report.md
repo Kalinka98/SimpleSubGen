@@ -5,6 +5,10 @@ subsequently completed English control/preprocessing experiments and the targete
 iteration. The results below remain the earlier feasibility snapshot; its artifacts and scores
 are preserved.
 
+The later [expanded ASR preparation](expanded-asr-evaluation.md) supplies twelve development
+scenes, reserves independent holdout titles and adds explicit reference review and batch workflows.
+Its stopping point is review before the GPU matrix; it adds no cross-title accuracy conclusion.
+
 Initial model feasibility is complete on the available Italian samples. Accuracy validation and final
 model selection remain open. Whisper, Parakeet, Qwen ASR, TranslateGemma, EuroLLM and Omni now have
 actual local inference results; earlier checkpoint-access and preparation blockers are historical.

@@ -51,13 +51,21 @@ def parser() -> argparse.ArgumentParser:
     comparison = commands.add_parser("compare", help="Compare identical-input groups without ranking")
     comparison.add_argument("runs", nargs="+", type=Path)
     comparison.add_argument("--output", type=Path)
+    from .asr_batch import add_commands as add_batch_commands
     from .dataset_cli import add_commands as add_dataset_commands
     from .experiment_cli import add_commands
+    from .reference_review import add_commands as add_review_commands
     from .replay import add_commands as add_replay_commands
 
     add_commands(commands)
     add_dataset_commands(commands)
     add_replay_commands(commands)
+    add_review_commands(commands)
+    add_batch_commands(commands)
+    batch_evaluation = commands.add_parser("asr-batch-evaluate", help="Evaluate explicitly bound development results")
+    batch_evaluation.add_argument("--plan", required=True, type=Path)
+    batch_evaluation.add_argument("--state", required=True, type=Path)
+    batch_evaluation.add_argument("--output-root", required=True, type=Path)
     reference = commands.add_parser("benchmark-evaluate", help="Evaluator-only dataset scoring")
     reference.add_argument("--mode", required=True,
                            choices=["asr-only", "translation-only", "end-to-end"])
@@ -136,6 +144,22 @@ def main(argv: list[str] | None = None) -> int:
             from .replay import dispatch
 
             return dispatch(args)
+        if args.command in {"asr-review", "asr-reference-bind"}:
+            from .reference_review import dispatch
+
+            return dispatch(args)
+        if args.command in {"asr-batch-plan", "asr-batch-run"}:
+            from .asr_batch import dispatch
+
+            return dispatch(args)
+        if args.command == "asr-batch-evaluate":
+            from .asr_batch_reports import evaluate_batch
+
+            output = evaluate_batch(args.plan, args.state, args.output_root)
+            print(f"Batch evaluation: {output}")
+            statuses = read_json(output / "report.json")["summary"]["statuses"]
+            return int(any(statuses.get(status, 0) for status in
+                           ("evaluation_failed", "failed", "running", "excluded_holdout")))
         if args.command.startswith("experiment-"):
             from .experiment_cli import dispatch
 

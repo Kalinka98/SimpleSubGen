@@ -11,14 +11,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from benchmarks.av_backend import messages_for
-from benchmarks.experiments import execute, model_identity
-from benchmarks.translation_backends import TranslationBackend, parse_context_output
-
 from benchmarks.__main__ import main
 from benchmarks.artifacts import create_run, read_json, sha256_file, write_json
+from benchmarks.av_backend import messages_for
+from benchmarks.experiments import execute, model_identity
 from benchmarks.runner import run_experiment
 from benchmarks.telemetry import stop_process, supervise
+from benchmarks.translation_backends import TranslationBackend, parse_context_output
 
 
 class ExecutionTests(unittest.TestCase):

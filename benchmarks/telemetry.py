@@ -13,6 +13,8 @@ from pathlib import Path
 
 from .inspection import command, number
 
+PRIVATE_PID_ENV = "SIMPLESUBGEN_BENCHMARK_PRIVATE_PID"
+
 
 def process_tree(pid: int) -> set[int]:
     found, pending = set(), [pid]
@@ -87,12 +89,17 @@ def supervise(
     min_free_disk_gib: float = 2.0,
     min_free_vram_mib: int = 0,
 ) -> dict:
+    private_pid = os.environ.get(PRIVATE_PID_ENV) == "1"
+    private_pid_reason = (
+        "Private PID namespace prevents reliable mapping of NVIDIA host process IDs "
+        "to the application process tree; process GPU memory is unavailable"
+    )
     result = {
         "peak_process_tree_rss_bytes": None,
         "process_tree_rss_note": "Sampled sum of RSS; shared pages can be counted more than once",
         "minimum_host_available_ram_bytes": None,
         "peak_process_gpu_memory_mib": None,
-        "process_gpu_memory_error": None,
+        "process_gpu_memory_error": private_pid_reason if private_pid else None,
         "peak_device_used_memory_mib": None,
         "device_memory_note": "Whole-device usage includes other applications; sum across GPUs",
         "minimum_device_free_memory_mib": None,
@@ -134,25 +141,50 @@ def supervise(
                     stop_process(process)
                     break
                 if gpu_enabled:
-                    device = command([
-                        "nvidia-smi", "--query-gpu=memory.used,memory.free",
-                        "--format=csv,noheader,nounits",
-                    ], timeout=2)
-                    apps = command([
-                        "nvidia-smi", "--query-compute-apps=pid,used_gpu_memory",
-                        "--format=csv,noheader,nounits",
-                    ], timeout=2) if device["error"] is None else device
+                    device = command(
+                        [
+                            "nvidia-smi",
+                            "--query-gpu=memory.used,memory.free",
+                            "--format=csv,noheader,nounits",
+                        ],
+                        timeout=2,
+                    )
+                    apps = (
+                        {"error": None, "stdout": ""}
+                        if private_pid
+                        else (
+                            command(
+                                [
+                                    "nvidia-smi",
+                                    "--query-compute-apps=pid,used_gpu_memory",
+                                    "--format=csv,noheader,nounits",
+                                ],
+                                timeout=2,
+                            )
+                            if device["error"] is None
+                            else device
+                        )
+                    )
                     if device["error"] or apps["error"]:
-                        result["process_gpu_memory_error"] = device["error"] or apps["error"]
+                        if private_pid:
+                            result["device_memory_error"] = device["error"]
+                        else:
+                            result["process_gpu_memory_error"] = device["error"] or apps["error"]
                         gpu_enabled = False
                         if min_free_vram_mib:
-                            result["guard_error"] = "GPU reserve cannot be verified: telemetry unavailable"
+                            result["guard_error"] = (
+                                "GPU reserve cannot be verified: telemetry unavailable"
+                            )
                             stop_process(process)
                             break
                     else:
                         devices = list(csv.reader(io.StringIO(device["stdout"])))
-                        valid = [row for row in devices if len(row) == 2
-                                 and all(number(cell.strip()) is not None for cell in row)]
+                        valid = [
+                            row
+                            for row in devices
+                            if len(row) == 2
+                            and all(number(cell.strip()) is not None for cell in row)
+                        ]
                         if valid:
                             used = sum(float(row[0]) for row in valid)
                             free = sum(float(row[1]) for row in valid)
@@ -161,34 +193,45 @@ def supervise(
                             )
                             result["minimum_device_free_memory_mib"] = min(
                                 result["minimum_device_free_memory_mib"]
-                                if result["minimum_device_free_memory_mib"] is not None else free,
+                                if result["minimum_device_free_memory_mib"] is not None
+                                else free,
                                 free,
                             )
-                            if min_free_vram_mib and min(float(row[1]) for row in valid) < min_free_vram_mib:
-                                result["guard_error"] = "GPU free memory crossed the configured reserve"
+                            if (
+                                min_free_vram_mib
+                                and min(float(row[1]) for row in valid) < min_free_vram_mib
+                            ):
+                                result["guard_error"] = (
+                                    "GPU free memory crossed the configured reserve"
+                                )
                                 stop_process(process)
                                 break
                         elif min_free_vram_mib:
-                            result["guard_error"] = "GPU reserve cannot be verified: no valid devices"
+                            result["guard_error"] = (
+                                "GPU reserve cannot be verified: no valid devices"
+                            )
                             stop_process(process)
                             break
-                        allocated, valid_apps = 0.0, True
-                        for row in csv.reader(io.StringIO(apps["stdout"])):
-                            if len(row) != 2 or not row[0].strip().isdigit():
-                                valid_apps = False
-                                continue
-                            if int(row[0]) in pids:
-                                value = number(row[1].strip())
-                                if value is None:
+                        if not private_pid:
+                            allocated, valid_apps = 0.0, True
+                            for row in csv.reader(io.StringIO(apps["stdout"])):
+                                if len(row) != 2 or not row[0].strip().isdigit():
                                     valid_apps = False
-                                else:
-                                    allocated += value
-                        if valid_apps:
-                            result["peak_process_gpu_memory_mib"] = max(
-                                result["peak_process_gpu_memory_mib"] or 0, allocated
-                            )
-                        else:
-                            result["process_gpu_memory_error"] = "Unsupported GPU process telemetry"
+                                    continue
+                                if int(row[0]) in pids:
+                                    value = number(row[1].strip())
+                                    if value is None:
+                                        valid_apps = False
+                                    else:
+                                        allocated += value
+                            if valid_apps:
+                                result["peak_process_gpu_memory_mib"] = max(
+                                    result["peak_process_gpu_memory_mib"] or 0, allocated
+                                )
+                            else:
+                                result["process_gpu_memory_error"] = (
+                                    "Unsupported GPU process telemetry"
+                                )
             time.sleep(0.25)
     except BaseException:
         stop_process(process)
@@ -199,7 +242,9 @@ def supervise(
     if result["peak_process_tree_rss_bytes"] is None:
         result["process_tree_rss_error"] = "Process exited before sampling or /proc unavailable"
     if result["minimum_host_available_ram_bytes"] is None:
-        result["host_available_ram_error"] = "Host available RAM could not be read from /proc/meminfo"
+        result["host_available_ram_error"] = (
+            "Host available RAM could not be read from /proc/meminfo"
+        )
     if result["peak_process_gpu_memory_mib"] is None:
         result["process_gpu_memory_error"] = result["process_gpu_memory_error"] or (
             "Process exited before GPU sampling"

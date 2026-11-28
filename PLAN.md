@@ -11,11 +11,11 @@ subtitles. Model licences remain separate from the MIT application; initial use 
 noncommercial. Keep `TARGET_LANGUAGES=en,bg` and the existing audio-language preference setting.
 
 Phase 0 is complete and reviewed, including offline GPU inference and the complete Italian episode.
-Initial Phase 1 model feasibility is complete; reference-backed accuracy and final model selection
-remain open. The authorized follow-up repairs infrastructure and brings isolated audio/chunking
-capabilities forward before the first combined episode. It also discovers a local reference dataset.
-**Produce the discovery candidate report and stop for sample selection before real dataset
-extraction or further model selection.** Stop before full independent-ASR reconciliation, a combined
+Initial Phase 1 model feasibility and the Groundhog Day 02 overlap experiment are complete;
+reference-backed generalization and final model selection remain open. The current authorization
+prepares twelve development scenes and a reusable five-condition ASR batch. **Stop for reference
+and selection review before launching the complete GPU matrix.** Reserve Black Mirror and Rick
+and Morty as independent holdout titles. Stop before full independent-ASR reconciliation, a combined
 V2 episode or production integration. Never commit, push, publish experimental subtitles beside
 media, or start library migration automatically.
 
@@ -199,7 +199,38 @@ reference, retaining its disputed passages and all prior scores. Do not derive s
 reference text. No cross-model reconciliation or production processing is included.
 
 Review [the overlap report and exact commands](docs/overlap-reconciliation.md) before subsequent
-experiments. Sequence-aware seam alignment remains a later proposal. Do not rerun GPU inference,
-correct references from model consensus, process more library media, commit or push in this iteration.
+experiments. Sequence-aware seam alignment remains a later proposal. That iteration did not rerun
+GPU inference, correct references from model consensus or process additional library media.
 The production media-path fallback bug is documented and deferred; preserve the owner's existing
 preferred-language default edit without making further production changes.
+
+## Expanded reference-backed ASR preparation
+
+Prepare three 90-second scenes each from Groundhog Day, Severance, The Hateful Eight and World
+War Z. Preserve the existing Groundhog Day 01/02 artifacts and use 12:30–14:00 for Groundhog Day 03.
+Record exact media, streams, edition, interval, subtitle density, intended acoustic condition and
+split in a local selection sheet. Acoustic labels remain proposals until listening review. Reserve
+three scenes each from Black Mirror and Rick and Morty; do not extract, infer or evaluate holdout
+audio in this development iteration. Keep original subtitle payloads and clip-relative derivatives
+separate, version all corrections explicitly and leave new embedded references unverified.
+
+The five conditions are unchanged Whisper Large V3, unchanged Parakeet V3, unchanged Qwen3-ASR
+1.7B, fixed 30-second/five-second-overlap Parakeet with midpoint ownership, and silence-aware
+Parakeet with five-second overlap and midpoint ownership. Reuse compatible historical inference
+and CPU replay artifacts by explicit input/model/configuration hashes. Freeze reference revisions
+separately from inference inputs. Resume successful jobs without repeating them; run missing
+models sequentially only after review, with existing offline Docker images, caches and reserves.
+
+Reports separate raw/normalized WER/CER and edit counts by reference tier; corpus rates divide
+summed edits by summed reference units. Preserve per-sample regressions, missing cells, original
+inference loading/runtime/resource evidence, native timing availability and chunk diagnostics.
+Seam error counts remain unavailable without independently verified word timing.
+
+**Required before full-length inference:** optimize `benchmarks/reconciliation.py::_conflicts()`.
+Its current all-preceding-record scan is quadratic. Restrict future comparisons to overlapping
+chunks and relevant temporal intervals, preserving current conflict semantics. This iteration
+records the requirement without changing reconciliation or tuning its parameters.
+
+See [the expanded preparation, listening and batch workflow](docs/expanded-asr-evaluation.md).
+Preparation and CPU-only reuse/evaluation do not establish generalization. Stop before the GPU
+matrix for review; do not commit, push or change production behavior.

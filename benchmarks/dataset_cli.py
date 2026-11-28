@@ -49,6 +49,11 @@ def add_commands(commands) -> None:
     prepare.add_argument("--sample-id")
     prepare.add_argument("--split", choices=["development", "holdout"], required=True)
     prepare.add_argument(
+        "--reference-cache",
+        type=Path,
+        help="Explicit prepared sample with matching media/streams; validate and copy full native subtitle backups",
+    )
+    prepare.add_argument(
         "--known-ai", type=Path, help="Same known-AI stream declarations used for discovery"
     )
     prepare.add_argument(
@@ -121,6 +126,7 @@ def dispatch(args) -> int:
             args.sample_id,
             read_json(args.known_ai).get("known_ai", []) if args.known_ai else None,
             args.split,
+            args.reference_cache,
         )
         manifest = read_json(sample / "manifest.json")
         print(f"Sample: {sample}")

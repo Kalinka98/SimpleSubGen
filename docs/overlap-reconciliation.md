@@ -171,6 +171,16 @@ fix or production rollout is included.
 
 ## Subsequent seam strategy, pending review
 
+The [expanded ASR preparation workflow](expanded-asr-evaluation.md) prepares independent development
+scenes and reserves holdout titles before testing whether the Groundhog Day 02 result generalizes.
+It reuses the completed midpoint replays instead of repeating their inference.
+
+Before any full-length inference, `_conflicts()` in `benchmarks/reconciliation.py` requires an
+optimization: it currently scans every preceding native word record, giving quadratic complexity.
+Future comparisons must be limited to overlapping chunks and relevant temporal intervals while
+preserving conflict evidence. No reconciliation redesign or parameter change is included in the
+expanded preparation iteration.
+
 Sequence-aware alignment can later compare suffix/prefix word sequences within the recorded overlap,
 using native time only as supporting evidence. It should retain alignment alternatives, genuine
 repetitions and uncertainty when edits are ambiguous. It must remain independent of reference text,

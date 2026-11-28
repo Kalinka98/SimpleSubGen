@@ -35,8 +35,9 @@ results and remaining setup requirements. The [plan](PLAN.md) requires review be
 integration, a combined V2 episode or library migration.
 
 The [local reference dataset workflow](docs/reference-dataset.md) discovers embedded English/Bulgarian
-reference candidates without extracting scenes. Review its candidate report and select exact ranges
-before sample preparation, reference-backed model comparisons or the next audio experiments.
+reference candidates. The [expanded ASR workflow](docs/expanded-asr-evaluation.md) prepares twelve
+development scenes, listening sheets and a resumable batch, with independent holdout titles reserved.
+Review selection and references before launching the GPU matrix.
 
 ## Requirements
 
