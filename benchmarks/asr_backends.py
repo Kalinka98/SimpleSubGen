@@ -15,6 +15,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .audio import is_control, iter_chunks, reconcile_overlap, validate_options
+from .reconciliation import STRATEGIES, reconstruct_transcript
 
 PARAKEET_LANGUAGES = frozenset(
     [
@@ -202,6 +203,11 @@ class ASRBackend:
             raise ValueError("chunk_seconds must be greater than zero and at most 30")
         self.audio_options = validate_options(request)
         self.control = is_control(self.audio_options)
+        self.reconciliation_strategy = request.get("reconciliation_strategy", "timestamp-iou")
+        if self.reconciliation_strategy not in STRATEGIES:
+            raise ValueError("Unsupported experimental reconciliation strategy")
+        if self.reconciliation_strategy == "midpoint-ownership" and backend != "parakeet":
+            raise ValueError("Midpoint ownership requires complete native Parakeet word timestamps")
         self.observed_settings = None
         self.model = None
         self._whisper_context = None
@@ -212,6 +218,7 @@ class ASRBackend:
             "precision_note": None if backend == "whisper" else "Model has not been loaded",
             "audio_experiment": self.audio_options,
             "historical_control": self.control,
+            "reconciliation_strategy": self.reconciliation_strategy,
         }
 
     def load(self) -> None:
@@ -397,9 +404,16 @@ class ASRBackend:
                 )
         finally:
             stream.close()
-        reconciliation = {"method": None, "unavailable_reason": "No overlapping chunks requested"}
+        reconciliation = (
+            None
+            if self.reconciliation_strategy == "midpoint-ownership"
+            else {"method": None, "unavailable_reason": "No overlapping chunks requested"}
+        )
         text = " ".join(chunk["result"]["text"] for chunk in chunks).strip()
-        if self.audio_options["overlap_seconds"]:
+        if (
+            self.audio_options["overlap_seconds"]
+            and self.reconciliation_strategy == "timestamp-iou"
+        ):
             if (
                 self.backend == "parakeet"
                 and tagged_words
@@ -459,7 +473,7 @@ class ASRBackend:
             notes.append(
                 "V1 Whisper settings and adjusted segment ends retained on explicitly transformed chunks; no acoustic word timestamps"
             )
-        return {
+        result = {
             "language": language,
             "segments": segments,
             "settings": dict(self.settings),
@@ -508,6 +522,9 @@ class ASRBackend:
             },
             "raw": {"chunks": chunks},
         }
+        if self.reconciliation_strategy == "midpoint-ownership":
+            return reconstruct_transcript(result, self.reconciliation_strategy)
+        return result
 
     def close(self) -> None:
         if self._whisper_context is not None:

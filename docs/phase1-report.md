@@ -1,5 +1,10 @@
 # Phase 1 implementation and feasibility review — 28 November 2026
 
+Follow-up: the [Groundhog Day 02 overlap replay report](overlap-reconciliation.md) records the
+subsequently completed English control/preprocessing experiments and the targeted reconciliation
+iteration. The results below remain the earlier feasibility snapshot; its artifacts and scores
+are preserved.
+
 Initial model feasibility is complete on the available Italian samples. Accuracy validation and final
 model selection remain open. Whisper, Parakeet, Qwen ASR, TranslateGemma, EuroLLM and Omni now have
 actual local inference results; earlier checkpoint-access and preparation blockers are historical.

@@ -1,5 +1,9 @@
 # Local reference dataset and next audio experiments
 
+For the subsequently prepared Groundhog Day 02 sample, see the
+[targeted overlap replay workflow](overlap-reconciliation.md). Existing raw hypotheses can be
+reconciled and evaluated without further GPU inference or media extraction.
+
 Discovery is implemented and runs without loading any model. The current stopping point is the
 candidate report: select scenes and reserve holdout titles before extracting real samples or
 making further model decisions. The commands below describe the subsequent explicit workflow;

@@ -183,3 +183,23 @@ sample extraction is required to prove the isolated implementation before candid
 See [Phase 1 commands](docs/phase1-experiments.md), [reference dataset workflow](docs/reference-dataset.md)
 and [implementation report](docs/phase1-report.md). Review the discovery candidates and implemented
 audio/chunking changes before sample extraction, full multi-ASR reconciliation or a combined episode.
+
+## Groundhog Day 02 overlap follow-up
+
+The owner subsequently prepared the 90-second English sample and ran original ASR controls and
+Parakeet fixed-overlap, silence-aware-overlap and center-channel conditions. Both overlap runs
+recover a chunk-boundary passage but the historical timestamp-IoU reconstruction adds words and
+interleaves hypotheses. This authorizes a targeted, within-model reconstruction experiment only.
+
+Add native-word midpoint ownership as an explicit alternative; keep the existing strategy and
+defaults. Replay existing raw ASR JSON without models, CUDA, media extraction or reference access.
+Write new immutable candidates with original identities/provenance, rejected words, ownership
+decisions and conflicts preserved separately. Evaluate afterward against the frozen verified
+reference, retaining its disputed passages and all prior scores. Do not derive seam choices from
+reference text. No cross-model reconciliation or production processing is included.
+
+Review [the overlap report and exact commands](docs/overlap-reconciliation.md) before subsequent
+experiments. Sequence-aware seam alignment remains a later proposal. Do not rerun GPU inference,
+correct references from model consensus, process more library media, commit or push in this iteration.
+The production media-path fallback bug is documented and deferred; preserve the owner's existing
+preferred-language default edit without making further production changes.

@@ -60,6 +60,10 @@ def add_commands(commands) -> None:
             command.add_argument("--chunk-strategy", choices=["fixed", "silence"], default="fixed")
             command.add_argument("--overlap-seconds", type=float, default=0.0,
                                  help="Explicit overlap experiment; initially compare 5 seconds")
+            command.add_argument("--reconciliation-strategy",
+                                 choices=["timestamp-iou", "midpoint-ownership"],
+                                 default="timestamp-iou",
+                                 help="Experimental within-model overlap reconciliation")
             command.add_argument("--audio-mode", choices=["original", "mono", "center", "channel"],
                                  default="original")
             command.add_argument("--audio-channel", type=int)
@@ -202,6 +206,8 @@ def dispatch(args) -> int:
                 raise ValueError("Only channel audio mode accepts and requires --audio-channel")
             if args.audio_channel is not None and args.audio_channel < 0:
                 raise ValueError("Audio channel must be nonnegative")
+            if args.reconciliation_strategy == "midpoint-ownership" and args.backend != "parakeet":
+                raise ValueError("Midpoint ownership requires native word timestamps; use Parakeet")
         else:
             if not math.isfinite(args.start) or args.start < 0 or not 0 < args.duration <= 15:
                 raise ValueError(

@@ -53,9 +53,11 @@ def parser() -> argparse.ArgumentParser:
     comparison.add_argument("--output", type=Path)
     from .dataset_cli import add_commands as add_dataset_commands
     from .experiment_cli import add_commands
+    from .replay import add_commands as add_replay_commands
 
     add_commands(commands)
     add_dataset_commands(commands)
+    add_replay_commands(commands)
     reference = commands.add_parser("benchmark-evaluate", help="Evaluator-only dataset scoring")
     reference.add_argument("--mode", required=True,
                            choices=["asr-only", "translation-only", "end-to-end"])
@@ -130,6 +132,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "compare":
             _emit(compare_runs(args.runs), args.output)
             return 0
+        if args.command == "experiment-reconcile":
+            from .replay import dispatch
+
+            return dispatch(args)
         if args.command.startswith("experiment-"):
             from .experiment_cli import dispatch
 
