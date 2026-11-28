@@ -51,14 +51,29 @@ def model_identity(path: Path, backend: str) -> dict:
         "revision": prepared.get("revision") if prepared else None,
         "provenance": prepared
         or {"note": "No immutable upstream revision recorded; file hashes retained"},
-        "precision": (
+        "precision": None,
+        "precision_reason": "Model has not been loaded; requested precision is not observed evidence",
+        "requested_precision": (
             "NF4 double quantization"
             if backend in {"eurollm", "omni"}
             else "native checkpoint/default; see observed settings"
             if backend == "parakeet"
+            else "bfloat16"
+            if backend == "translategemma"
             else "float16"
         ),
     }
+
+
+def _record_loaded_model(manifest: dict, backend, name: str) -> None:
+    observed = getattr(backend, "observed_settings", None)
+    identity = manifest["models"][name]
+    identity["observed_settings"] = observed
+    identity["precision"] = (observed or {}).get("model_dtype")
+    identity["precision_reason"] = (
+        None if identity["precision"] is not None
+        else "Backend does not expose an observed model dtype; see requested settings separately"
+    )
 
 
 def _read_source(path: Path, *, candidate: bool = False) -> dict:
@@ -129,6 +144,7 @@ def _translate(source: Path, spec: dict, manifest: dict, directory: Path, factor
     try:
         with _measure(manifest, directory, "model_load"):
             backend.load()
+            _record_loaded_model(manifest, backend, spec["backend"])
         targets = spec["targets"]
         outputs = {}
         # One model remains loaded. The English pivot is frozen before any Bulgarian generation.
@@ -314,6 +330,7 @@ def _asr(source: Path, spec: dict, manifest: dict, directory: Path, factory) -> 
     try:
         with _measure(manifest, directory, "model_load"):
             backend.load()
+            _record_loaded_model(manifest, backend, spec["backend"])
         with _measure(manifest, directory, "transcription"):
             value = backend.transcribe(source, spec["language"], duration)
         write_json(
@@ -356,7 +373,7 @@ def execute(
                 if spec["backend"] in {"nllb", "translategemma"} and not spec.get(
                     "device", "cuda"
                 ).startswith("cuda"):
-                    manifest["models"][spec["backend"]]["precision"] = "float32"
+                    manifest["models"][spec["backend"]]["requested_precision"] = "float32"
                 manifest["models"][spec["backend"]]["operator_note"] = spec.get("model_note")
             manifest["runtime"] = {"python": sys.version, "packages": {}}
             for name in (
@@ -407,6 +424,9 @@ def execute(
                 )
         manifest["timings_seconds"]["worker_total"] = time.perf_counter() - started
         manifest["finished_at"] = utc_now()
+        from .output_quality import assess_run
+
+        manifest["output_assessment"] = assess_run(directory, manifest)
         write_json(directory / "manifest.json", manifest)
 
 
@@ -512,6 +532,7 @@ def _av(source: Path, spec: dict, manifest: dict, directory: Path, factory) -> N
     try:
         with _measure(manifest, directory, "model_load"):
             backend.load()
+            _record_loaded_model(manifest, backend, spec["backend"])
         with _measure(manifest, directory, "audiovisual_inference"):
             result = backend.recognize(audio, video if video.exists() else None, candidate)
         write_json(

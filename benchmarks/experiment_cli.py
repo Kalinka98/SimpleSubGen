@@ -57,6 +57,13 @@ def add_commands(commands) -> None:
             command.add_argument("--origin-manifest", type=Path,
                                  help="Optional originating run manifest; hash-checked audio/video lineage only")
             command.add_argument("--chunk-seconds", type=float, default=30.0)
+            command.add_argument("--chunk-strategy", choices=["fixed", "silence"], default="fixed")
+            command.add_argument("--overlap-seconds", type=float, default=0.0,
+                                 help="Explicit overlap experiment; initially compare 5 seconds")
+            command.add_argument("--audio-mode", choices=["original", "mono", "center", "channel"],
+                                 default="original")
+            command.add_argument("--audio-channel", type=int)
+            command.add_argument("--enhancement", choices=["none", "highpass"], default="none")
             command.add_argument("--max-new-tokens", type=int, default=512)
         else:
             command.add_argument("--file", required=True, type=Path)
@@ -189,6 +196,12 @@ def dispatch(args) -> int:
                 )
             if args.max_new_tokens <= 0:
                 raise ValueError("ASR max-new-tokens must be positive")
+            if not math.isfinite(args.overlap_seconds) or not 0 <= args.overlap_seconds < args.chunk_seconds:
+                raise ValueError("Overlap must be finite, nonnegative and less than chunk duration")
+            if (args.audio_mode == "channel") != (args.audio_channel is not None):
+                raise ValueError("Only channel audio mode accepts and requires --audio-channel")
+            if args.audio_channel is not None and args.audio_channel < 0:
+                raise ValueError("Audio channel must be nonnegative")
         else:
             if not math.isfinite(args.start) or args.start < 0 or not 0 < args.duration <= 15:
                 raise ValueError(

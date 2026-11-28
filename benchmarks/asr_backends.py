@@ -9,8 +9,12 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
+import unicodedata
 from dataclasses import asdict
 from pathlib import Path
+
+from .audio import is_control, iter_chunks, reconcile_overlap, validate_options
 
 PARAKEET_LANGUAGES = frozenset(
     [
@@ -112,6 +116,23 @@ def _offset_stamps(stamps, offset: float, text_key: str) -> list[dict]:
     return records
 
 
+def _timed_text_is_complete(records: list[dict], chunks: list[dict]) -> bool:
+    """Partial native timestamps must never replace unrepresented recognized words."""
+
+    def normalized(text):
+        return "".join(c for c in unicodedata.normalize("NFC", text).casefold() if c.isalnum())
+
+    return all(
+        normalized(
+            " ".join(
+                record["text"] for record in records if record["chunk_index"] == chunk["index"]
+            )
+        )
+        == normalized(chunk["result"]["text"])
+        for chunk in chunks
+    )
+
+
 def _chunks(audio: Path, duration: float, seconds: float, scratch: Path):
     """Decode one bounded mono 16 kHz chunk at a time; never copy the original WAV."""
     if scratch.resolve().is_relative_to(audio.parent.resolve()):
@@ -157,7 +178,7 @@ def _chunks(audio: Path, duration: float, seconds: float, scratch: Path):
                     "offset_seconds": offset,
                     "duration_seconds": length,
                     "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-                    "preparation": "FFmpeg pcm_s16le, mono average, 16000 Hz",
+                    "preparation": "FFmpeg pcm_s16le, mono conversion (-ac 1), 16000 Hz",
                 }
                 yield path, identity
             finally:
@@ -179,13 +200,18 @@ class ASRBackend:
         self.chunk_seconds = float(request.get("chunk_seconds", 30))
         if not math.isfinite(self.chunk_seconds) or not 0 < self.chunk_seconds <= 30:
             raise ValueError("chunk_seconds must be greater than zero and at most 30")
+        self.audio_options = validate_options(request)
+        self.control = is_control(self.audio_options)
+        self.observed_settings = None
         self.model = None
         self._whisper_context = None
         self._deps = None
         self.settings = {
-            "chunk_seconds": None if backend == "whisper" else self.chunk_seconds,
+            "chunk_seconds": None if backend == "whisper" and self.control else self.chunk_seconds,
             "precision": "float16" if backend == "whisper" else None,
             "precision_note": None if backend == "whisper" else "Model has not been loaded",
+            "audio_experiment": self.audio_options,
+            "historical_control": self.control,
         }
 
     def load(self) -> None:
@@ -243,13 +269,22 @@ class ASRBackend:
             )
             self.settings.update(precision=precision, precision_note="Explicit loader dtype")
 
+        from .model_telemetry import observe_model
+
+        # The V1 wrapper does not expose parameters directly. Look through its
+        # native model when available, retaining null reasons for opaque runtimes.
+        native = getattr(self.model, "_model", self.model)
+        if self.backend == "qwen-asr":
+            native = getattr(self.model, "model", native)
+        self.observed_settings = observe_model(native)
+
     def transcribe(self, audio: Path, language: str, duration: float) -> dict:
         if self.model is None:
             raise RuntimeError("Load the ASR backend before transcription")
         audio = Path(audio).resolve(strict=True)
         if not audio.is_file() or not math.isfinite(duration) or duration <= 0:
             raise ValueError("ASR needs a local audio file with positive finite duration")
-        if self.backend == "whisper":
+        if self.backend == "whisper" and self.control:
             result = self.model.transcribe(audio, language=self._deps.get_language(language))
             segments = [asdict(segment) for segment in result.segments]
             return {
@@ -273,7 +308,7 @@ class ASRBackend:
                 "raw": {"segments": segments},
             }
         supported = PARAKEET_LANGUAGES if self.backend == "parakeet" else QWEN_LANGUAGES
-        if language not in supported:
+        if self.backend != "whisper" and language not in supported:
             raise ValueError(f"{self.backend} does not document support for {language}")
         if not self.request.get("scratch_dir"):
             raise ValueError("Alternative ASR requires an application-owned scratch_dir")
@@ -282,10 +317,31 @@ class ASRBackend:
             "Sequential bounded chunks; chunk boundaries may affect recognition quality.",
             "Chunk offsets describe audio preparation, not inferred word or segment timing.",
         ]
-        stream = _chunks(audio, duration, self.chunk_seconds, Path(self.request["scratch_dir"]))
+        stream = (
+            _chunks(audio, duration, self.chunk_seconds, Path(self.request["scratch_dir"]))
+            if self.control
+            else iter_chunks(audio, duration, Path(self.request["scratch_dir"]), self.audio_options)
+        )
+        tagged_segments, tagged_words = [], []
         try:
             for path, identity in stream:
-                if self.backend == "parakeet":
+                inference_started = time.perf_counter()
+                if self.backend == "whisper":
+                    output = self.model.transcribe(path, language=self._deps.get_language(language))
+                    native_segments = [asdict(segment) for segment in output.segments]
+                    chunk_segments = _offset_stamps(
+                        native_segments, identity["offset_seconds"], "text"
+                    )
+                    segments.extend(chunk_segments)
+                    tagged_segments.extend(
+                        {**record, "chunk_index": identity["index"]} for record in chunk_segments
+                    )
+                    raw = {
+                        "text": " ".join(record["text"] for record in native_segments),
+                        "segments": native_segments,
+                        "language": output.source_language.iso639_1,
+                    }
+                elif self.backend == "parakeet":
                     output = self.model.transcribe(
                         [str(path)],
                         batch_size=1,
@@ -301,8 +357,16 @@ class ASRBackend:
                     native_stamps = _json_native(getattr(hypothesis, "timestamp", None))
                     native_stamps = native_stamps if isinstance(native_stamps, dict) else {}
                     offset = identity["offset_seconds"]
-                    segments.extend(_offset_stamps(native_stamps.get("segment"), offset, "segment"))
-                    words.extend(_offset_stamps(native_stamps.get("word"), offset, "word"))
+                    chunk_segments = _offset_stamps(native_stamps.get("segment"), offset, "segment")
+                    chunk_words = _offset_stamps(native_stamps.get("word"), offset, "word")
+                    segments.extend(chunk_segments)
+                    words.extend(chunk_words)
+                    tagged_segments.extend(
+                        {**record, "chunk_index": identity["index"]} for record in chunk_segments
+                    )
+                    tagged_words.extend(
+                        {**record, "chunk_index": identity["index"]} for record in chunk_words
+                    )
                     native_confidence = {
                         name: _json_native(getattr(hypothesis, name, None))
                         for name in ("word_confidence", "token_confidence", "frame_confidence")
@@ -324,9 +388,57 @@ class ASRBackend:
                     )
                     result = output[0]
                     raw = {"text": result.text, "language": result.language}
-                chunks.append({**identity, "result": raw})
+                chunks.append(
+                    {
+                        **identity,
+                        "result": raw,
+                        "inference_runtime_seconds": time.perf_counter() - inference_started,
+                    }
+                )
         finally:
             stream.close()
+        reconciliation = {"method": None, "unavailable_reason": "No overlapping chunks requested"}
+        text = " ".join(chunk["result"]["text"] for chunk in chunks).strip()
+        if self.audio_options["overlap_seconds"]:
+            if (
+                self.backend == "parakeet"
+                and tagged_words
+                and _timed_text_is_complete(tagged_words, chunks)
+            ):
+                resolved, reconciliation = reconcile_overlap(tagged_words, chunks)
+                words = [
+                    {key: record[key] for key in ("start", "end", "text")} for record in resolved
+                ]
+                segments = words.copy()
+                text = " ".join(record["text"] for record in words)
+                reconciliation["output_representation"] = "native_word_intervals"
+                reconciliation["source_records"] = tagged_words
+            elif (
+                self.backend == "parakeet"
+                and tagged_segments
+                and _timed_text_is_complete(tagged_segments, chunks)
+            ):
+                resolved, reconciliation = reconcile_overlap(tagged_segments, chunks)
+                segments = [
+                    {key: record[key] for key in ("start", "end", "text")} for record in resolved
+                ]
+                text = " ".join(record["text"] for record in segments)
+                reconciliation["output_representation"] = "native_segment_intervals"
+                reconciliation["source_records"] = tagged_segments
+            else:
+                reconciliation = {
+                    "method": None,
+                    "unavailable_reason": (
+                        "V1 Whisper segment ends include reading-duration adjustments; acoustic-native overlap timing unavailable"
+                        if self.backend == "whisper"
+                        else (
+                            "Native timestamps do not cover all recognized chunk text; partial timing cannot safely replace the full transcript"
+                            if self.backend == "parakeet"
+                            else "The native ASR wrapper returned no acoustic timestamps; overlapping text is retained without guessed deduplication"
+                        )
+                    ),
+                    "resolution": "all_chunk_outputs_retained_possible_duplicate_speech",
+                }
         if self.backend == "parakeet":
             notes.extend(
                 [
@@ -335,7 +447,7 @@ class ASRBackend:
                     "Confidence is null when the native default decoder does not return it.",
                 ]
             )
-        else:
+        elif self.backend == "qwen-asr":
             notes.extend(
                 [
                     "No forced aligner was loaded; native ASR provides no acoustic timestamps/confidence.",
@@ -343,11 +455,15 @@ class ASRBackend:
                     "Qwen public wrapper does not expose generated token IDs or stop reasons.",
                 ]
             )
+        else:
+            notes.append(
+                "V1 Whisper settings and adjusted segment ends retained on explicitly transformed chunks; no acoustic word timestamps"
+            )
         return {
             "language": language,
             "segments": segments,
             "settings": dict(self.settings),
-            "text": " ".join(chunk["result"]["text"] for chunk in chunks).strip(),
+            "text": text,
             "native_evidence": {
                 "word_timestamps": words or None,
                 "confidence": confidence or None,
@@ -360,6 +476,35 @@ class ASRBackend:
                     "probabilities": None,
                 },
                 "notes": notes,
+                "overlap_reconciliation": reconciliation,
+                "audio_preparation": {
+                    "extraction_runtime_seconds": (
+                        sum(
+                            chunk["extraction_runtime_seconds"]
+                            + (chunk.get("paired_control") or {}).get(
+                                "extraction_runtime_seconds", 0
+                            )
+                            for chunk in chunks
+                        )
+                        if chunks and all("extraction_runtime_seconds" in chunk for chunk in chunks)
+                        else None
+                    ),
+                    "extraction_runtime_unavailable_reason": (
+                        "Historical control extraction does not expose a separate timer"
+                        if self.control
+                        else None
+                    ),
+                    "signal_loss_warnings": [
+                        {
+                            "chunk_index": chunk["index"],
+                            "flags": chunk["signal_comparison"]["flags"],
+                        }
+                        for chunk in chunks
+                        if chunk.get("signal_comparison", {})
+                        and chunk["signal_comparison"]["flags"]
+                    ],
+                    "note": "Signal-loss warnings require listening review; they do not establish missing speech",
+                },
             },
             "raw": {"chunks": chunks},
         }

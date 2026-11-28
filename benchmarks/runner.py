@@ -134,6 +134,10 @@ def run_experiment(
         manifest["timings_seconds"]["wall_total"] = time.perf_counter() - started
         if process is not None:
             manifest["worker_exit_code"] = process.returncode
+        if experiment is not None:
+            from .output_quality import assess_run
+
+            manifest["output_assessment"] = assess_run(run_dir, manifest)
         manifest["finished_at"] = utc_now()
         write_json(run_dir / "manifest.json", manifest)
     return run_dir

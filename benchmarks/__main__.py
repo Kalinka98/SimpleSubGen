@@ -51,9 +51,19 @@ def parser() -> argparse.ArgumentParser:
     comparison = commands.add_parser("compare", help="Compare identical-input groups without ranking")
     comparison.add_argument("runs", nargs="+", type=Path)
     comparison.add_argument("--output", type=Path)
+    from .dataset_cli import add_commands as add_dataset_commands
     from .experiment_cli import add_commands
 
     add_commands(commands)
+    add_dataset_commands(commands)
+    reference = commands.add_parser("benchmark-evaluate", help="Evaluator-only dataset scoring")
+    reference.add_argument("--mode", required=True,
+                           choices=["asr-only", "translation-only", "end-to-end"])
+    reference.add_argument("--candidate", required=True, type=Path)
+    reference.add_argument("--reference", required=True, type=Path)
+    reference.add_argument("--source", type=Path, help="Verified English translation source artifact")
+    reference.add_argument("--run", type=Path, help="Optional run manifest directory for input lineage")
+    reference.add_argument("--output", type=Path)
     return app
 
 
@@ -124,6 +134,17 @@ def main(argv: list[str] | None = None) -> int:
             from .experiment_cli import dispatch
 
             return dispatch(args)
+        if args.command.startswith("dataset-"):
+            from .dataset_cli import dispatch
+
+            return dispatch(args)
+        if args.command == "benchmark-evaluate":
+            from .reference_evaluation import evaluate_candidate
+
+            report = evaluate_candidate(args.candidate, args.reference, args.mode,
+                                        source_path=args.source, run_dir=args.run)
+            _emit(report, args.output)
+            return int(bool(report["issues"]))
         options = {
             "allow_download": args.allow_download,
             "min_available_ram_mib": args.min_available_ram_mib,

@@ -11,18 +11,23 @@ subtitles. Model licences remain separate from the MIT application; initial use 
 noncommercial. Keep `TARGET_LANGUAGES=en,bg` and the existing audio-language preference setting.
 
 Phase 0 is complete and reviewed, including offline GPU inference and the complete Italian episode.
-Phase 1 isolated experiments are authorized. Stop for review before constructing a combined V2
-episode or integrating models into production. Never commit, push, publish experimental subtitles
-beside media, or start library migration automatically.
+Initial Phase 1 model feasibility is complete; reference-backed accuracy and final model selection
+remain open. The authorized follow-up repairs infrastructure and brings isolated audio/chunking
+capabilities forward before the first combined episode. It also discovers a local reference dataset.
+**Produce the discovery candidate report and stop for sample selection before real dataset
+extraction or further model selection.** Stop before full independent-ASR reconciliation, a combined
+V2 episode or production integration. Never commit, push, publish experimental subtitles beside
+media, or start library migration automatically.
 
 ## Implementation order
 
 | Phase | Deliverable and acceptance |
 | --- | --- |
 | 0 — Minimal baseline | Diagnostics, actual inventory, unchanged V1 execution, independent transcript/translation artifacts, quality/resource reports and tests. Report unavailable measurements honestly; stop for review. |
-| 1 — Early feasibility | Sequential ASR, translation and audiovisual comparisons on identical samples; record quality evidence, unsupported languages, failures, runtime and memory. |
-| 2 — First experimental episode | Combine the strongest feasible candidates experimentally; generate Italian transcript and English/Bulgarian subtitles, compared with V1 on the same episode. |
-| 3 — Audio preprocessing | Compare original, layout-aware downmix, center channel and enhancement candidates; measure speech preservation and timestamp mapping. |
+| 1 — Early feasibility | Completed on bounded Italian inputs: all implemented candidates exercised, failures and runtime/native evidence retained. Accuracy is unverified. |
+| 1 follow-up — References and isolated audio | Repair model assets/variants/cache/telemetry; implement audio/chunking capabilities and read-only local reference discovery. Produce candidates and stop before selected real sample extraction. |
+| 3, brought forward — Audio preprocessing | After sample review, compare original, layout-aware downmix, center/channel selection and optional lightweight enhancement; assess speech preservation, silence-aware boundaries and five-second overlap. |
+| 2 — First experimental episode, deferred | After a separate review, combine reference-supported candidates experimentally; generate Italian transcript and English/Bulgarian subtitles, compared with V1 on the same episode. |
 | 4 — Reconciliation and verification | Compare candidate combinations, retain disputes and provenance; measure quality cost before introducing selective model execution. |
 | 5 — Context-aware translation | Evaluate conversation blocks, terminology and preceding dialogue with validated source mapping. |
 | 6 — Alignment and formatting | Compare language-compatible source alignment, translated cue mapping, timing and readability. |
@@ -62,10 +67,39 @@ generated subtitles. All artifacts stay in application storage; original media i
 
 ## Dataset and experiments
 
-Start with three English, three German, three Bulgarian and three Italian scenes, plus one full
-Italian episode. Include clear and difficult speech. Record exact release, stream and time ranges.
-The owner verifies English, German and Bulgarian; Italian without reliable references is
-qualitative evidence only. Expand the dataset before final selection.
+The immediate dataset target is twelve English-audio scenes of approximately 60–120 seconds from
+at least four titles containing both English and Bulgarian embedded subtitles. Reuse inventory
+metadata and FFprobe only where necessary. Normalize English/Bulgarian language tags and retain
+exact indices, codec, title, disposition and track-role evidence. Prefer full-dialogue text tracks;
+report image tracks separately without OCR and exclude known AI-generated references. Rank
+reference suitability, not assumed accuracy. Discovery reads metadata only; no automatic library
+extraction is authorized.
+
+After reviewing the candidate report, explicitly select media, audio/subtitle streams, interval,
+edition and challenge labels. Cover clear speech, background noise, overlapping dialogue, quiet
+speech, accents and difficult terminology. Reserve independent titles for holdout evaluation before
+model selection. Extraction must preserve source media and original reference payload/timestamps,
+create separate clip-relative derivatives and align English/Bulgarian coverage many-to-many.
+Retain hashes, stream identities, extraction commands and provenance. Everything remains local and
+excluded from Git.
+
+References have three distinct quality levels: unverified embedded subtitle, human-reviewed
+subtitle and manually verified verbatim transcription. SDH/CC can help ASR review but may omit speech
+or include non-dialogue annotations. Preserve originals when normalizing or correcting. WER/CER
+against unverified subtitle references are approximate; only verified verbatim speech supports the
+stronger ASR comparison. chrF++/BLEU and locally feasible semantic metrics complement synchronization,
+readability, coverage and repetition checks; lexical similarity is not definitive meaning accuracy.
+
+Separate ASR-only English recognition, English-to-Bulgarian translation-only and end-to-end Bulgarian
+evaluation. ASR/end-to-end inference mounts audio without any references. Translation-only receives
+only the explicitly verified English source, never the Bulgarian reference. Evaluation runs after
+inference in a different reference-bearing context.
+
+The earlier multilingual objective remains three English, three German, three Bulgarian and three
+Italian scenes, plus one full Italian episode. The local English/Bulgarian dataset is the next
+practical expansion rather than a replacement for those languages. The owner verifies English,
+German and Bulgarian; Italian without reliable references remains qualitative. Later expand to
+approximately forty scenes and held-out titles before final selection.
 
 After Phase 0 review, compare Whisper Large V3, Parakeet TDT V3 and Qwen3-ASR on supported samples.
 Compare NLLB, TranslateGemma 4B and quantized EuroLLM-9B on identical frozen ASR transcripts and
@@ -88,11 +122,19 @@ See [preparation instructions](docs/benchmarking.md) and the [model register](do
 
 ## Authorized Phase 1
 
-Prioritize NLLB sentence/block experiments, then TranslateGemma 4B, NF4 EuroLLM-9B,
-Parakeet TDT V3, Qwen3-ASR 1.7B and bounded Omni audio/audiovisual/verification feasibility.
-Compare every compatible candidate on identical frozen inputs; keep corrected translation inputs
-separate. Compare direct Bulgarian with English pivoting. No confidence routing, candidate
-reconciliation, production profiles or model promotion is authorized by these experiments.
+NLLB sentence/block experiments, TranslateGemma 4B, NF4 EuroLLM-9B, Parakeet TDT V3,
+Qwen3-ASR 1.7B and bounded Omni feasibility have actual local results. The full V1 episode achieved
+5.15x real time; no combined V2 episode has run. TranslateGemma's FP16 attempt returned twelve empty
+cap-hit outputs; the successful manual BF16 change is retained. EuroLLM's revised labeled context
+prompt fixed mapping failures but did not establish better meaning. Parakeet and Qwen share a
+30-second boundary error on identical chunk hashes. No independent Italian reference supports WER,
+CER or definitive model ranking. Omni 7B crossed the GPU reserve; 3B AV degenerated and verification
+returned generic feedback. **Defer Omni from initial V2**, preserving its adapters/checkpoints/results.
+
+Maintain one eventual adaptive pipeline, not configurable quality profiles. Model roles and
+selective execution are hypotheses until reference-backed comparisons measure their quality cost.
+Keep direct Bulgarian and English-pivot comparisons separate, using identical source artifacts for
+both translation candidates. Corrected translation inputs never enter ASR.
 
 The independent experimental CLI reuses Phase 0 artifacts read-only. It never duplicates the
 complete episode WAV. Translation outputs retain stable source membership and raw failures;
@@ -109,4 +151,35 @@ Use separate candidate images, prepare assets with no media mounted, then disabl
 inference. Preserve the working V1 dependency stack and mixed-snapshot NLLB provenance. Actual
 candidate build/inference results and outstanding compatibility risks must be reported separately.
 
-See [Phase 1 commands](docs/phase1-experiments.md) and [implementation report](docs/phase1-report.md).
+The current isolated follow-up implements an untouched original-audio control, explicit channel
+selection/downmix, optional lightweight enhancement and silence-aware bounded chunks with an
+initial five-second overlap. Record actual derived audio identity, preparation commands, runtime,
+resource use and potential speech-loss indicators. Silence/activity measurements are heuristics;
+quiet speech is retained and preprocessing benefit must be measured against the control. Expensive
+enhancement/vocal-isolation dependencies require a defined later experiment.
+
+Within-model overlapping chunks may conservatively deduplicate matching native timed words or
+segments while preserving conflicts. Untimed text retains alternatives without invented acoustic
+times. This is not full multi-ASR reconciliation. Subsequent independent-ASR interfaces must align
+time/text, retain disputes and native evidence, support language-aware applicability, avoid treating
+majority agreement as truth and preserve uncertainty about names or incomplete speech.
+
+Future translation interface experiments separate reconstructed dialogue from subtitle cues, test
+plain-text EuroLLM context output with Python-managed source IDs, and assess names, titles,
+relationships, negation and completeness. Selective translation verification/retries remain research
+hypotheses. Preserve the Italian regression set, including institutional name substitutions, loops,
+invented `Sire` dialogue, `provvedere` boundaries, `Conte Ristori`, `alto`/`altro tradimento` and
+king–subject reversals; suspected corrections remain unverified.
+
+Infrastructure must record explicit model variants, required auxiliary assets, immutable revisions
+and file hashes; keep HF/Hub/Xet caches writable for a non-root process without changing model
+mounts. Record actual loaded dtype and applicable EOS/termination evidence with null reasons where
+unavailable. Distinguish process completion, structural validity and heuristic output usability;
+preserve every empty, repetitive, capped or invalid response. Do not rewrite old measurements.
+
+Use the 2,048 MiB free GPU and 8 GiB available host RAM reserves. No new GPU inference or real media
+sample extraction is required to prove the isolated implementation before candidate review.
+
+See [Phase 1 commands](docs/phase1-experiments.md), [reference dataset workflow](docs/reference-dataset.md)
+and [implementation report](docs/phase1-report.md). Review the discovery candidates and implemented
+audio/chunking changes before sample extraction, full multi-ASR reconciliation or a combined episode.

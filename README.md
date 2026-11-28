@@ -34,6 +34,10 @@ isolated offline runtimes. See the [implementation report](docs/phase1-report.md
 results and remaining setup requirements. The [plan](PLAN.md) requires review before production
 integration, a combined V2 episode or library migration.
 
+The [local reference dataset workflow](docs/reference-dataset.md) discovers embedded English/Bulgarian
+reference candidates without extracting scenes. Review its candidate report and select exact ranges
+before sample preparation, reference-backed model comparisons or the next audio experiments.
+
 ## Requirements
 
 ### Docker

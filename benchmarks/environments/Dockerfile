@@ -7,7 +7,10 @@ ENV PYTHONUNBUFFERED=1 \
     NVIDIA_VISIBLE_DEVICES=all \
     NVIDIA_DRIVER_CAPABILITIES=compute,utility \
     HF_HUB_DISABLE_TELEMETRY=1 \
-    HOME=/tmp
+    HOME=/tmp \
+    HF_HOME=/tmp/huggingface \
+    HF_HUB_CACHE=/tmp/huggingface/hub \
+    HF_XET_CACHE=/tmp/huggingface/xet
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \

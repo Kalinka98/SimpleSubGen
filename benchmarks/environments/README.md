@@ -80,3 +80,42 @@ the `hf download --revision` option is documented in the
 [Hub CLI guide](https://huggingface.co/docs/huggingface_hub/guides/cli). Gemma's
 terms require account acceptance, and EuroLLM currently gates access to its
 files. These restrictions do not change the application's MIT licence.
+
+Use a writable cache separate from the read-only checkpoint mount. The image
+defaults `HF_HOME`, `HF_HUB_CACHE` and `HF_XET_CACHE` to directories under `/tmp`;
+override all three explicitly when reusing older images. Do not point `HF_HOME`
+at a read-only `/models` mount. `local_files_only=True` still applies to inference.
+For a host-UID process, `/tmp` must be writable or a bind-mounted cache directory
+must already belong to that UID/GID. Do not repair ownership by changing model files.
+
+Prepare an explicit Omni variant with no media or transcripts mounted:
+
+```bash
+mkdir -p data/benchmarks/preparation-cache data/benchmarks/models
+docker run --rm --network bridge --read-only \
+  --tmpfs /tmp:rw,exec,size=1g \
+  --security-opt label=disable \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -e HF_HOME=/cache -e HF_HUB_CACHE=/cache/hub -e HF_XET_CACHE=/cache/xet \
+  --mount "type=bind,src=$(pwd)/benchmarks,dst=/app/benchmarks,readonly" \
+  --mount "type=bind,src=$(pwd)/data/benchmarks/preparation-cache,dst=/cache" \
+  --mount "type=bind,src=$(pwd)/data/benchmarks/models,dst=/models" \
+  --entrypoint python simplesubgen-phase1:omni -m benchmarks.assets \
+  --backend omni --variant 3b --revision main --destination /models/omni-3b-prepared
+```
+
+Choose a new destination for each preparation. `main` is resolved to an immutable
+commit and recorded with the explicit variant and all file hashes; use that
+recorded commit for reproduction. The named required `spk_dict.pt` auxiliary asset
+is fetched explicitly despite broad `.pt` weight exclusions. Partial directories
+are retained on failure. This command only prepares assets; Omni remains deferred
+from the first V2 pipeline and this iteration does not rerun its inference.
+
+For older inference images, add the following environment options alongside the
+existing offline command and executable `/tmp` mount:
+
+```bash
+-e HF_HOME=/tmp/huggingface \
+-e HF_HUB_CACHE=/tmp/huggingface/hub \
+-e HF_XET_CACHE=/tmp/huggingface/xet
+```

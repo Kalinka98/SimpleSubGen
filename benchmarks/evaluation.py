@@ -282,6 +282,12 @@ def evaluate_run(run_dir: Path, reference_path: Path | None = None) -> dict:
                 selected = (reference.get("translations") or {}).get(document.get("language"),
                                                                       reference)
             if selected and selected.get("language") == document.get("language"):
+                from .reference_evaluation import reference_quality
+
+                output["reference_quality"] = reference_quality(selected)
+                output["score_label"] = ("translation_lexical_distance_not_asr_accuracy"
+                    if name.startswith("translation:") else "verbatim_wer_cer"
+                    if output["reference_quality"]["verbatim"] else "approximate_subtitle_wer_cer")
                 refs = validate_segments(selected.get("segments"))
                 excluded = _intervals(selected.get("unintelligible_intervals"))
                 ref_scored = [s for s in refs if not _overlaps(s, excluded)]
@@ -386,6 +392,8 @@ def render_report(report: dict) -> str:
             lines.append(f"| {safe(name)} | {safe(output.get('language'))} | "
                          f"{rate(output, 'wer')} | {rate(output, 'cer')} |")
         for name, output in report.get("outputs", {}).items():
+            if output.get("score_label"):
+                lines.extend(["", f"{safe(name)} score interpretation: {safe(output['score_label'])}"])
             if output.get("reason"):
                 lines.extend(["", f"{safe(name)}: {safe(output['reason'])}"])
         lines.extend(["", "Measurements:", "", "```json", json.dumps({key: report.get(key) for key

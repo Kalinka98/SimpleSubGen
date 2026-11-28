@@ -146,6 +146,11 @@ def _selected_reference(reference: dict | None, output: dict, task: str) -> dict
 
 
 def _score_transcript(document: dict, output: dict, selected: dict) -> None:
+    from .reference_evaluation import reference_quality, subtitle_measures
+
+    output["reference_quality"] = reference_quality(selected)
+    output["score_label"] = ("verbatim_wer_cer" if output["reference_quality"]["verbatim"]
+                             else "approximate_subtitle_wer_cer")
     reference_text, refs = _reference_text(selected)
     segments = validate_segments(document.get("segments", []))
     hypothesis = document.get("text", " ".join(segment["text"] for segment in segments))
@@ -178,6 +183,7 @@ def _score_transcript(document: dict, output: dict, selected: dict) -> None:
         }
         refs, segments = scored_refs, scored_hypothesis
     output["metrics"] = text_metrics(reference_text, hypothesis)
+    output["subtitle"] = subtitle_measures({**selected, "segments": refs}, segments)
     output["reason"] = None
     output["score_interpretation"] = (
         "Lexical error against the separately supplied reference, not proof of reference accuracy"
@@ -192,6 +198,9 @@ def _score_transcript(document: dict, output: dict, selected: dict) -> None:
 
 
 def _score_translation(document: dict, output: dict, selected: dict, reference: dict) -> None:
+    from .reference_evaluation import reference_quality, translation_metrics
+
+    output["reference_quality"] = reference_quality(selected)
     output["timing_reason"] = (
         "Translation-unit times are source spans, not target alignment; timing is unscored"
     )
@@ -216,6 +225,8 @@ def _score_translation(document: dict, output: dict, selected: dict, reference: 
     reference_text, _ = _reference_text(selected)
     hypothesis = " ".join(unit["text"] for unit in units)
     output["metrics"] = text_metrics(reference_text, hypothesis)
+    output["translation_metrics"] = translation_metrics(reference_text, hypothesis)
+    output["score_label"] = "translation_lexical_distance_not_asr_accuracy"
     output["reason"] = None
     output["score_interpretation"] = (
         "Whole-text lexical distance only; valid alternative translations may score poorly. "

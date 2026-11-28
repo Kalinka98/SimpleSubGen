@@ -1,5 +1,12 @@
 # Phase 1 preparation and experiments
 
+Initial feasibility runs are complete; see the [consolidated measured report](phase1-report.md).
+The commands below remain reproducible individual experiment recipes. The immediate next step is
+[local dataset discovery review and audio experiments](reference-dataset.md): select scenes before
+real extraction or further model selection. Omni is deferred from initial V2; its recipes are retained
+for future research and are not the next experimental priority. Retain the successful Gemma BF16
+loader and EuroLLM labeled-context prompt.
+
 Use the existing V1 image for NLLB first. All commands below run one candidate at a time.
 Experimental inference requires a loopback-only network namespace and records observed interfaces;
 host execution with external network interfaces fails before loading. Use Docker `--network none`.
@@ -236,9 +243,8 @@ not prove quality. Preserve the Antonio/Sire/Commission and 255-repeat examples 
 with observed token counts before claiming why generation stopped. Suspicious Musica/Martesina/name
 segments require source-audio verification and remain unconfirmed ASR errors.
 
-Recommended order: NLLB A/B/C direct and pivot; TranslateGemma A/B/C; EuroLLM A/B/C/D;
-Parakeet; Qwen on supported samples; Omni audio-only, direct audiovisual, verification. Add three
-English, three German, three Bulgarian and three Italian scenes as references/media become available.
-Select one clear dialogue, one overlapping/quiet/noisy dialogue, and one names/negation/dialect scene
-per language. Record exact editions and time ranges instead of assuming named film releases match.
-Stop for review before a combined V2 episode or production integration.
+The initial model feasibility sequence has run. Review the discovered local English/Bulgarian
+dataset first, then compare isolated audio and chunking variants on approved scenes. Later extend
+to German, Bulgarian and Italian source speech with independently reviewed references. Record exact
+editions and time ranges instead of assuming named film releases match. Stop before full multi-ASR
+reconciliation, a combined V2 episode or production integration.

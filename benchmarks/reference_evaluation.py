@@ -1,0 +1,291 @@
+"""Dataset evaluation on saved artifacts only. Never imports an inference adapter."""
+
+from __future__ import annotations
+
+import importlib.metadata
+from pathlib import Path
+
+from .artifacts import artifact_path, read_json, sha256_file, validate_segments
+from .evaluation import _coverage, _intervals, _overlaps, _timing, text_metrics
+from .phase1_evaluation import _check_identity, _reference_text
+from .screening import screen_output
+
+QUALITY_TIERS = {"unverified_embedded", "human_reviewed_subtitle", "verified_verbatim"}
+
+
+def reference_quality(reference: dict) -> dict:
+    tier = reference.get("quality_tier", "unverified_embedded")
+    if tier not in QUALITY_TIERS:
+        raise ValueError("Unknown reference quality_tier")
+    return {
+        "tier": tier,
+        "verbatim": tier == "verified_verbatim",
+        "approximate": tier != "verified_verbatim",
+        "interpretation": "WER/CER against manually verified verbatim transcription"
+        if tier == "verified_verbatim"
+        else "Approximate distance against subtitle text; omissions and non-dialogue annotations may differ from speech",
+    }
+
+
+def translation_metrics(reference: str, hypothesis: str) -> dict:
+    """Optional SacreBLEU, no downloads. One whole-scene pair avoids invented alignment."""
+    result = {
+        "chrf_plus_plus": None,
+        "bleu": None,
+        "signature": None,
+        "reason": None,
+        "unit": "Whole-scene text, a single pair; not cue-aligned corpus BLEU",
+        "semantic": {"score": None, "reason": "No separately prepared semantic evaluator selected"},
+    }
+    try:
+        from sacrebleu.metrics import BLEU, CHRF
+    except ImportError:
+        result["reason"] = (
+            "Optional sacrebleu is unavailable; install the isolated evaluation environment"
+        )
+        return result
+    if not reference.strip():
+        result["reason"] = "Empty reference; lexical scores are undefined"
+        return result
+    chrf = CHRF(char_order=6, word_order=2, beta=2)
+    bleu = BLEU(tokenize="13a", effective_order=True)
+    result.update(
+        chrf_plus_plus=chrf.corpus_score([hypothesis], [[reference]]).score,
+        bleu=bleu.corpus_score([hypothesis], [[reference]]).score,
+        signature={
+            "chrf_plus_plus": str(chrf.get_signature()),
+            "bleu": str(bleu.get_signature()),
+            "package_version": importlib.metadata.version("sacrebleu"),
+        },
+    )
+    return result
+
+
+def subtitle_measures(reference: dict, segments: list[dict]) -> dict:
+    """Cue-span proxies; no claim of acoustic synchronization or speech coverage."""
+    if not segments:
+        return {
+            "cue_count": 0,
+            "readability_counts": None,
+            "maximum_characters_per_second": None,
+            "synchronization": None,
+            "reference_cue_coverage": None,
+            "annotated_speech_coverage": None,
+            "reason": "No candidate cue/native timestamps; coverage and readability cannot be measured",
+        }
+    refs = validate_segments(reference.get("segments", []))
+    cps, counts = (
+        [],
+        {
+            "nonpositive_duration": 0,
+            "overlap": 0,
+            "long_line": 0,
+            "too_many_lines": 0,
+            "negative_timestamp": 0,
+            "cps_above_17": 0,
+            "cps_above_20": 0,
+        },
+    )
+    furthest = None
+    for segment in segments:
+        start, end, text = segment["start"], segment["end"], segment["text"]
+        counts["nonpositive_duration"] += end <= start
+        counts["negative_timestamp"] += start < 0 or end < 0
+        counts["overlap"] += furthest is not None and start < furthest
+        furthest = max(end, furthest) if furthest is not None else end
+        lines = text.splitlines()
+        counts["long_line"] += any(len(line) > 42 for line in lines)
+        counts["too_many_lines"] += len(lines) > 2
+        if end > start:
+            value = sum(len(line) for line in lines) / (end - start)
+            cps.append(value)
+            counts["cps_above_17"] += value > 17
+            counts["cps_above_20"] += value > 20
+    proxy = _coverage(
+        {"speech_intervals": [[s["start"], s["end"]] for s in refs if s["end"] > s["start"]]},
+        segments,
+    )
+    annotated = _coverage(reference, segments)
+    return {
+        "cue_count": len(segments),
+        "readability_counts": counts,
+        "maximum_characters_per_second": max(cps) if cps else None,
+        "synchronization": _timing(refs, segments) if refs and segments else None,
+        "reference_cue_coverage": proxy,
+        "annotated_speech_coverage": annotated,
+        "note": "Subtitle-span coverage is a proxy, not speech completeness; synchronization scores exact text matches only",
+    }
+
+
+def _candidate_text(document: dict) -> tuple[str, list[dict]]:
+    segments = validate_segments(document.get("segments", []))
+    if "units" in document:
+        units = document["units"]
+        if not isinstance(units, list) or any(
+            not isinstance(u, dict) or u.get("error") or not isinstance(u.get("text"), str)
+            for u in units
+        ):
+            raise ValueError("Incomplete translation units cannot be scored as complete text")
+        return " ".join(u["text"] for u in units), []
+    text = document.get("text", " ".join(s["text"] for s in segments))
+    if not isinstance(text, str):
+        raise TypeError("Candidate needs text or timed segments")
+    return text, segments
+
+
+def _identity(document: dict, manifest: dict | None) -> dict:
+    source = (manifest or {}).get("input") or {}
+    native = document.get("input_identity") or {}
+    media = document.get("media_identity") or {}
+    audio = (manifest or {}).get("audio") or {}
+    return {
+        **source,
+        **native,
+        "audio_sha256": audio.get("sha256") or native.get("audio_sha256") or native.get("sha256"),
+        "media_sha256": media.get("sha256") or native.get("media_sha256"),
+        "source_transcript_sha256": document.get("source_transcript_sha256"),
+        "source_offset_seconds": document.get("source_offset_seconds"),
+    }
+
+
+def evaluate_candidate(
+    candidate_path: Path,
+    reference_path: Path,
+    mode: str,
+    *,
+    source_path: Path | None = None,
+    run_dir: Path | None = None,
+) -> dict:
+    if mode not in {"asr-only", "translation-only", "end-to-end"}:
+        raise ValueError("Unknown evaluation mode")
+    report = {
+        "schema_version": 1,
+        "kind": "dataset_evaluation",
+        "mode": mode,
+        "metrics": None,
+        "subtitle": None,
+        "repetition": None,
+        "issues": [],
+        "limitations": [
+            "Lexical similarity does not establish translation accuracy.",
+            "Embedded and reviewed subtitles can omit speech or contain SDH annotations.",
+            "No semantic model is loaded and no inference is performed by this command.",
+        ],
+    }
+    try:
+        document, reference = read_json(candidate_path), read_json(reference_path)
+        if reference.get("kind") != "reference":
+            raise ValueError("Evaluation requires an independent kind=reference artifact")
+        if document.get("kind") not in {"transcript", "translation"}:
+            raise ValueError("Candidate must be a saved transcript or translation")
+        report.update(
+            candidate_sha256=sha256_file(candidate_path),
+            reference_sha256=sha256_file(reference_path),
+            reference_quality=reference_quality(reference),
+        )
+        language = "en" if mode == "asr-only" else "bg"
+        if document.get("language") != language or reference.get("language") != language:
+            raise ValueError(f"{mode} requires {language} candidate and reference")
+        if (mode == "asr-only") != (document.get("kind") == "transcript"):
+            raise ValueError(
+                "ASR-only expects a transcript; translation modes expect a translation"
+            )
+        if mode == "asr-only" and document.get("input_provenance") not in {
+            "asr_v1",
+            "asr_experimental",
+        }:
+            raise ValueError("ASR-only requires generated recognition, never a corrected reference")
+        manifest = read_json(run_dir / "manifest.json") if run_dir else None
+        if manifest:
+            # Prove the selected artifact belongs to this run before using its lineage.
+            outputs = manifest.get("artifacts") or {}
+            relative_paths = list((outputs.get("translations") or {}).values())
+            relative_paths.extend([outputs[k] for k in ("transcript",) if outputs.get(k)])
+            if not any(
+                artifact_path(run_dir, p) == candidate_path.resolve() for p in relative_paths
+            ):
+                raise ValueError("Candidate is not a recorded output of the supplied run")
+        identity = _identity(document, manifest)
+        if mode == "translation-only":
+            if source_path is None:
+                raise ValueError("Translation-only evaluation needs its verified English --source")
+            source = read_json(source_path)
+            tier = source.get("reference_quality_tier")
+            if (
+                source.get("kind") != "transcript"
+                or source.get("language") != "en"
+                or source.get("input_provenance") != "manually_corrected"
+                or tier not in {"human_reviewed_subtitle", "verified_verbatim"}
+            ):
+                raise ValueError(
+                    "Translation-only requires explicitly human-reviewed English source text"
+                )
+            digest = sha256_file(source_path)
+            if digest != document.get("source_transcript_sha256"):
+                raise ValueError(
+                    "Translation candidate does not identify the exact frozen English source"
+                )
+            report["source_sha256"] = digest
+            report["source_reference_quality_tier"] = tier
+            identity.update(source.get("input_identity") or {})
+        elif mode == "end-to-end":
+            if source_path is None:
+                raise ValueError(
+                    "End-to-end evaluation needs its ASR --source to verify audio lineage"
+                )
+            source = read_json(source_path)
+            if source.get("kind") != "transcript" or source.get("input_provenance") not in {
+                "asr_v1",
+                "asr_experimental",
+            }:
+                raise ValueError(
+                    "End-to-end source must be generated from audio, never a corrected reference"
+                )
+            if source.get("language") != "en" or sha256_file(source_path) != document.get(
+                "source_transcript_sha256"
+            ):
+                raise ValueError("End-to-end source language/hash mismatch")
+            identity = {**identity, **_identity(source, None)}
+        _check_identity(reference, identity)
+        report["input_identity_status"] = (
+            "matched_declared_fields" if reference.get("input_identity") else "not_declared"
+        )
+        text, segments = _candidate_text(document)
+        reference_text, refs = _reference_text(reference)
+        excluded = _intervals(reference.get("unintelligible_intervals"))
+        if excluded:
+            if (
+                not segments
+                or not refs
+                or reference_text != " ".join(s["text"] for s in refs)
+                or text != " ".join(s["text"] for s in segments)
+            ):
+                raise ValueError(
+                    "Unintelligible exclusions require complete native timing; no chunk timing is invented"
+                )
+            refs = [s for s in refs if not _overlaps(s, excluded)]
+            segments = [s for s in segments if not _overlaps(s, excluded)]
+            reference_text, text = (
+                " ".join(s["text"] for s in refs),
+                " ".join(s["text"] for s in segments),
+            )
+        if mode == "asr-only":
+            report["metrics"] = text_metrics(reference_text, text)
+            report["score_label"] = (
+                "verbatim_wer_cer"
+                if report["reference_quality"]["verbatim"]
+                else "approximate_subtitle_wer_cer"
+            )
+        else:
+            report["metrics"] = translation_metrics(reference_text, text)
+            report["score_label"] = "translation_lexical_similarity_not_accuracy"
+        report["subtitle"] = subtitle_measures({**reference, "segments": refs}, segments)
+        if not segments:
+            report["subtitle"]["reason"] = (
+                "Candidate has no target acoustic/cue timing; source unit spans are not used as target timing"
+            )
+        report["repetition"] = screen_output("", text)["measurements"]
+        report["repetition"]["note"] = "Repetition can be intentional; inspect audio/reference"
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        report["issues"].append(str(exc))
+    return report

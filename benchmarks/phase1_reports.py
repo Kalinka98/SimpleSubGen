@@ -43,6 +43,8 @@ def _source(run_dir: Path, manifest: dict) -> tuple[dict | None, str | None]:
 
 
 def _summary(run_dir: Path, manifest: dict) -> dict:
+    from .output_quality import assess_run
+
     experiment = manifest.get("experiment") or {}
     return {
         "run_directory": str(run_dir),
@@ -55,6 +57,7 @@ def _summary(run_dir: Path, manifest: dict) -> dict:
         "models": manifest.get("models") or {},
         "timings_seconds": manifest.get("timings_seconds") or {},
         "resources": manifest.get("resources") or {},
+        "output_assessment": assess_run(run_dir, manifest),
         "outputs": {},
         "issues": [],
     }

@@ -1,210 +1,320 @@
-# Phase 1 implementation review — 28 November 2026
+# Phase 1 implementation and feasibility review — 28 November 2026
 
-The isolated experimental tooling is implemented. Initial NLLB experiments ran successfully on the
-RTX 3060 with Docker networking disabled. V1 segment translations were reproduced exactly, and
-the reported repetitive outputs were shown to reach their configured decoder limits. Sentence/block
-joining alone does not establish improved quality. Italian remains qualitative, with no WER/CER
-or quantitative accuracy claim. Full candidate inference and independently referenced evaluation
-remain separate outstanding experiments.
+Initial model feasibility is complete on the available Italian samples. Accuracy validation and final
+model selection remain open. Whisper, Parakeet, Qwen ASR, TranslateGemma, EuroLLM and Omni now have
+actual local inference results; earlier checkpoint-access and preparation blockers are historical.
+Omni is deferred from the initial V2 pipeline after the measured failures below.
 
-## Files and boundaries
+This iteration repairs benchmark infrastructure, adds isolated audio/chunking capabilities and
+prepares a local English/Bulgarian reference dataset workflow. Its next review gate is the discovery
+candidate report: select exact scenes before extracting real dataset samples or choosing models.
+No new accuracy conclusion follows from passing tests, valid JSON or successful model execution.
 
-New benchmark modules: `experiment_cli.py`, `experiments.py`, `translation_backends.py`,
-`asr_backends.py`, `av_backend.py`, `assets.py`, `units.py`, `screening.py`, `phase1_reports.py`
-and `phase1_evaluation.py`. New environment files: `benchmarks/environments/Dockerfile`, six
-requirements files (common plus five candidates), smoke helper and preparation README.
-New tests: `tests/test_benchmark_phase1_{asr,evaluation,execution,reports,units}.py`.
-New documentation: this report, [exact preparation/execution commands](phase1-experiments.md),
-and [independent review form](../benchmarks/examples/phase1-review.md).
+## Scope, preservation and operational controls
 
-Modified: benchmark CLI/worker/runner/telemetry/artifact guard, `PLAN.md`, `README.md`, model register and a historical
-status note in the Phase 0 report. Production worker, scanner, scheduler, database, translation model,
-application dependencies, lockfile and compose configuration are unchanged. The reference example
-now includes its explicit kind, and the baseline guide points to Phase 1 isolation. SafeTensors loading was
-already restored in the reviewed checkout. No commits, pushes, subtitle publication or migration ran.
+The reviewed local artifact set contains **25 run manifests**: six Phase 0 runs, seven initial NLLB
+experiments, five subsequent translation experiments, two alternative ASR experiments and five Omni
+attempts. Tables below retain failed attempts and distinguish stage time from complete wall time.
+All original artifacts remain in `data/benchmarks/`, outside Git.
 
-The original two runs remain unchanged: 22 metadata/log/subtitle file hashes match the pre-experiment
-record, and both WAV hashes match their original manifests. No full-episode WAV was copied into
-Phase 1 storage. Inputs/models are read-only; outputs and temporary derivatives are application-owned.
-Future defaults and documented mounts separate `translate`, `asr` and `av` storage so corrected
-translation-source copies remain unavailable to ASR. References/evaluation exports stay outside
-all inference mounts. The initial seven MT-only runs retain their explicit original Phase 1 root.
+Both original baselines were rechecked during this iteration: all **22** recorded metadata, log and
+subtitle hashes match `phase1/baseline-integrity.json`; both audio SHA-256 hashes match their original
+manifests. The 60-second clip hash is
+`2e2080a0a84da20ab4aeb170cd82335ee4adb4ff585729f1762ba6e78f4e794a`; the full episode hash is
+`bce8dcdd9518f091adae7de621d1a58676ae7f0d74b74d8df39918ab89c42f7d`.
+The complete episode WAV is reused in place; experiments do not require another complete copy.
 
-## Adapters, capabilities and licences
+Production startup, scanner, scheduler, database, worker and model behavior are outside this change.
+No original media or existing subtitle is modified or replaced. Benchmark outputs and temporary
+files stay in application storage. No combined V2 episode, library processing, commit, push or
+migration is performed.
 
-| Adapter | Implementation and initial-language applicability | Model terms |
-| --- | --- | --- |
-| NLLB-200 600M | Native seq2seq; segments/sentences/blocks; Italian, English, German, Bulgarian | CC BY-NC 4.0 |
-| TranslateGemma 4B | Native one-item source/target template; segments/sentences/blocks; all four initial languages | Gemma terms; account-gated access |
-| EuroLLM-9B-Instruct | Native chat template; NF4 double quantization; all four initial languages; strict contextual source-ID JSON experiment | Apache 2.0; account-gated files |
-| Whisper Large V3 | Existing V1 components/settings on the original extracted audio | Converted Systran checkpoint lists MIT |
-| Parakeet TDT 0.6B V3 | Native local NeMo checkpoint; 25 documented European languages including all four initial languages; native word/segment evidence when returned | CC BY 4.0 |
-| Qwen3-ASR 1.7B | Native package; Italian/English/German supported, Bulgarian unsupported; raw text without invented acoustic timing | Apache 2.0 |
-| Qwen2.5-Omni 7B | Original weights plus experimental NF4; bounded audio-only, AV recognition and AV verification; Bulgarian support undocumented | Apache 2.0 |
+The shared host is an RTX 3060 with 12 GiB VRAM, Ryzen 5 5600 and 32 GB RAM. Experimental defaults
+retain **2,048 MiB free device memory** and **8 GiB available host RAM** reserves. Run heavyweight
+models sequentially in isolated environments. The documented container cap remains 16 GiB without
+extra swap and four CPUs. Process-tree RSS is a sampled sum that can double-count shared pages;
+application GPU memory is separate from whole-device usage by other services. Missing telemetry
+is null with a reason. A guard stop is a failed experiment, never evidence that inference succeeded.
 
-The [model register](model-register.md) links official cards and API sources. Application MIT terms
-do not relicense model weights. No larger checkpoint was selected: first establish native compatibility,
-quantization effects and actual fit before adding 12B/22B or the custom AWQ alternative.
+The inventory contains 3,784 media files and 10,613,680.950723 seconds of known duration
+(approximately 2,948 hours), with two unknown durations and one probe failure. The flexible
+60-day objective retains a minimum 2.56x real-time engineering target, preferably 3x with operating
+margin. Quality remains primary; one adaptive production pipeline is the eventual goal.
 
-NLLB/Gemma reject arbitrary neighboring-context/structured-output strategy D. Strategy C translates
-the whole block; external mapping retains every contributing source ID. Strategy D is an explicitly
-fallible EuroLLM instruction experiment with exact ID validation. Invalid mappings retain raw output
-and fail visibly. Source spans never become target word alignment or production SRT cues.
+## V1 baseline and preserved NLLB evidence
 
-Alternative ASR reads the existing WAV directly and derives/deletes one bounded 16 kHz mono chunk
-at a time. Chunk conversion/boundaries are recorded quality variables. Parakeet confidence remains
-null when its decoder does not expose it. Qwen language is explicitly supplied; its reported language
-is not independent detection evidence. Untimed raw ASR can enter translation using recorded decoded
-chunk coverage, with no claim of acoustic timing. AV verification requires matching media hash,
-audio stream and covered interval. Alternative ASR can carry original-media identity through a
-hash-checked optional origin manifest, without reading another transcript. AV uses overlapping native
-candidate segments, or untimed text only when it covers the exact whole bounded clip. Untimed
-subinterval selection is rejected; no acoustic timing is synthesized.
+| Original run | Input | Wall seconds | Relevant stages | Sampled application GPU MiB |
+| --- | --- | ---: | --- | ---: |
+| `20261127T160358-6ae632aa56a9` | Italian episode, source 180–240 seconds | 50.684 | Whisper 6.167 s; English MT 3.647 s; Bulgarian MT 3.183 s | 4,154 |
+| `20261127T161316-2bcc31f6b2aa` | Complete 5,379.504-second Italian episode | 1,044.299 | Whisper 591.539 s; English MT 196.175 s; Bulgarian MT 214.363 s | 5,372 |
 
-## Dependency isolation and preparation
+The complete episode achieved **5.15x real time**, with sampled process-tree RSS of
+6,215,561,216 bytes. A projection from this one episode is conditional on representativeness;
+it does not establish library throughput. Observed defects include fragmented sentences,
+context-free per-segment translations, institutional text replacing names, NLLB repetition,
+missing dialogue, excessive reading speeds and invalid cue durations. Italian corrections remain
+hypotheses without an independent reference.
 
-Each alternative has a separate Docker image. The working V1 image remains unchanged. Recipes pin
-direct dependencies; successful images record full `pip freeze`/`pip inspect` and pass `pip check`.
-They are immutable built environments, not claimed transitive lockfiles. Rebuilding may resolve
-different transitive versions; preserve image identity and resolved records with each experiment.
+The seven original NLLB experiments use frozen ASR text. Their translation-only wall times include
+loading and hashing and cannot be compared directly with full media-to-subtitle processing.
 
-Use the [five exact build commands](../benchmarks/environments/README.md) and
-[model preparation commands](phase1-experiments.md). Preparation mounts only model storage and
-allows networking. `benchmarks.assets` resolves the requested revision to an immutable commit,
-downloads SafeTensors/native assets and records hashes; existing destinations are never overwritten.
-Inference imports remain lazy and require local paths. The runner verifies a loopback-only network
-namespace before loading a candidate; use the documented `--network none` containers.
-
-The successful V1 stack remains Python 3.12.3 / Torch 2.6.0+cu124 / cuDNN 9.1 despite the CUDA 13.3.1
-container label. IDE-host Python is still 3.14 and its direct NVIDIA command fails; container GPU
-access succeeds. Do not upgrade the verified application dependencies to reconcile these labels.
-The project/lock version mismatch is documented rather than changed in this phase.
-
-Runtime repairs are separate from algorithm experiments. Candidate builds/smokes found that NeMo
-2.4 requires Transformers 4.51–4.52 rather than the initial 4.53.2 recipe; the isolated recipe uses
-4.51.3 plus PEFT 0.15.2. PyArrow 26 also failed with NumPy 1.26 despite dependency resolution;
-the Parakeet image pins PyArrow 20. Triton/bitsandbytes JIT loading requires executable temporary
-storage; the offline commands now set `--tmpfs /tmp:rw,exec,size=1g`. Initial failures are retained.
-Omni's initial PyAV 14.4 source build required an unavailable FFmpeg toolchain; its isolated recipe
-now uses the available PyAV 18.0 wheel. These repairs do not change the V1 environment or algorithms.
-
-All five candidate images built and passed `pip check`. Their native class/API imports and tiny
-CUDA operations succeeded offline on the RTX 3060. EuroLLM and Omni also executed a 64×64 NF4
-linear operation. No candidate model weights were loaded by these smoke checks.
-
-| Image | Offline preparation proof | Full candidate inference |
-| --- | --- | --- |
-| `simplesubgen-phase1:translategemma` | Native Gemma/model/processor imports and CUDA | Blocked by gated checkpoint authentication |
-| `simplesubgen-phase1:eurollm` | Native model imports, CUDA and NF4 | Not executed; checkpoint access/preparation still required |
-| `simplesubgen-phase1:parakeet` | Repaired NeMo native imports and CUDA | Not executed; weights still required |
-| `simplesubgen-phase1:qwen-asr` | Native Qwen ASR imports and CUDA | Not executed; weights still required |
-| `simplesubgen-phase1:omni` | Native Omni imports, CUDA and NF4 | Not executed; weights and bounded AV measurement still required |
-
-Image identities, resolved environments, initial failures and successful smoke records are under
-`data/benchmarks/phase1/preparation/`. The final Parakeet image/environment records use
-`.attempt3`; its successful offline smoke is `smoke-parakeet.attempt2.json`.
-
-TranslateGemma checkpoint preparation was attempted with no media/transcript mounted and failed
-with Hugging Face HTTP 401 gated-repository access. Accept the model terms with the owner's account
-and supply `HF_TOKEN` to the preparation container, then use a fresh destination. The incomplete
-directory and log are preserved. The attempted immutable revision was
-`10042cb0e6e7fdce748996a71dc3dc432a4e0c89`; no Gemma inference or memory-fit result is claimed.
-
-The assembled NLLB files still combine config/tokenizer revision
-`f8d333a098d19b4fd9a8b18f94170487ad3f821d` and SafeTensors weights
-`a3e77be725cf30383f1faeb8d2f0b0ea98ac554e`. Each run hashes the local files; the final verification
-run also records the mixed-snapshot caveat explicitly. Numerical equivalence to one upstream
-checkpoint remains unverified.
-
-## Actual NLLB experiments
-
-All runs below use frozen ASR text, not reference corrections. Paths are under
-`data/benchmarks/phase1/runs/`. Measurements include loading and file hashing; these translation-only
-times must not be compared as end-to-end speed improvements over the 50.684-second V1 clip run.
-Translation timers include intermediate artifact serialization; stages are independently reusable.
-
-| Run | Input / strategy / route | Wall seconds | Sampled application GPU MiB |
+| Run under `phase1/runs/` | Input / strategy / route | Wall seconds | Application GPU MiB |
 | --- | --- | ---: | ---: |
-| `20261127T171804-49d8f2c8f460` | Existing 60s clip; sentences, direct | 23.178 | 1,358 |
+| `20261127T171804-49d8f2c8f460` | 60s clip; sentences, direct | 23.178 | 1,358 |
 | `20261127T171910-4a79497e17ae` | Same clip; segments, direct | 25.955 | 1,348 |
 | `20261127T171937-59dee1642a06` | Same clip; blocks, direct | 21.713 | 1,356 |
 | `20261127T172000-7585cca05ac9` | Same clip; sentences, English pivot | 23.509 | 1,358 |
 | `20261127T172153-c9036278406c` | Six frozen episode regression cues; segments, limit 512 | 49.727 | 1,372 |
 | `20261127T172244-bacf44657cbe` | Same regression cues; segments, limit 64 | 24.235 | 1,350 |
-| `20261127T173049-ba97dcaf81a5` | Final enforced-offline/provenance check; clip sentences, direct | 26.007 | 1,358 |
+| `20261127T173049-ba97dcaf81a5` | Final offline/provenance check; clip sentences, direct | 26.007 | 1,358 |
 
-The segment experiment reproduces all 31 existing English texts and all 31 Bulgarian texts exactly.
-The same clip becomes six reconstructed sentence units or two conversation blocks. These are
-punctuation/pause heuristics; many original cues have no sentence punctuation or speaker boundaries.
-Joined output retains Antonio in a larger phrase instead of the isolated Commission sentence, but
-some longer blocks visibly contract or omit source material. The pivot also changes or loses names
-and dialogue in examples. No grouping strategy or route is promoted as more accurate.
+The segment experiment reproduces all 31 existing English and 31 Bulgarian texts exactly. The same
+clip becomes six sentence units or two blocks using punctuation/pause heuristics. Joining can
+retain Antonio in a longer phrase, while other blocks contract or omit dialogue. Pivoting also
+changes or loses names. These examples establish neither a best grouping nor a best route.
 
-For the replayed English “Aspettare, aspettare.”, the default run produced 255 repetitions,
-1,529 characters, exactly 512 decoder sequence tokens, and no ending EOS. The Bulgarian “mia ospite.”
-and four other supplied source cases similarly produced 1,020-character repetitive outputs ending
-at 512 tokens without EOS. At limit 64, the same defective outputs repeat 31 times and reach exactly
-64 tokens (English 185 characters; Bulgarian 124). This verifies limit termination for these replays;
-it does not establish why the model entered the loop. A shorter cap does not repair translation.
-The original V1 token IDs were unavailable; the new replay supplies the missing native evidence.
+The replayed English “Aspettare, aspettare.” produced 255 repetitions, 1,529 characters and exactly
+512 decoder sequence tokens. Five Bulgarian cases similarly produced 1,020-character loops at 512
+tokens. The saved replay reports no ending tokenizer EOS. At limit 64 the same defects repeat 31
+times and reach 64 tokens: English 185 characters and Bulgarian 124. The token counts establish cap
+hits for these replays; they do not establish why the model entered a loop. A shorter cap did not
+repair meaning. Native token IDs from the original V1 run were unavailable.
 
-The original episode remains the V1 comparison input: 5,379.504 seconds audio, 1,044.299 wall seconds,
-5.15x real time, 5,372 MiB sampled application GPU, and 6,215,561,216-byte sampled RSS. Known library
-duration is 10,613,680.950723 seconds across 3,784 files, with two durations unknown. The 23.85-day
-projection is conditional on representativeness, not a guaranteed library result. No V2 episode ran.
+Earlier Phase 0 repair attempts remain preserved: `20261127T133202-47edb0b8be5d` failed on an offline
+asset DNS request; `20261127T133748-d204d235975a` and `20261127T134509-eb07cbd22bb0` failed on missing
+local NLLB weights. `20261127T155953-6d94598454bf` then completed independent translation in 27.953 s.
+These are setup evidence, separate from the two captured original baselines.
 
-## Actual validation and memory limits
+## Actual translation candidate experiments
 
-`python3 -m unittest discover -s tests -q`: **128 passed** on host Python 3.14 (3.310 seconds)
-and in the offline Python 3.12 container (2.608 seconds). Tests cover V1 call/settings/text parity,
-real synthetic stream/clip/AV extraction, immutable audio reuse, grouping and pivots, invalid JSON
-mapping preservation, native token overflow, reference separation/scoring, failed runs and unavailable
-telemetry, network isolation, private per-task defaults, verified audio-to-video lineage, exact-clip
-untimed verification and VRAM guard process-group isolation.
-The separately invoked GPU unit suite reports one skipped test without its explicit opt-in flag;
-actual CUDA operations and seven NLLB inference runs were executed separately as documented above.
+These five runs are under `phase1/translate/runs/`. Each translates the same six frozen Italian
+sentence units into English and Bulgarian, twelve outputs per run. Translation-stage time is the
+sum of English and Bulgarian timers, including intermediate artifact serialization.
 
-`git diff --check` passes. Ruff's full benchmark/test check reports **17 existing Phase 0 findings**
-(including exception-type/style suggestions and the intentional AST test `exec`), with no findings in
-new Phase 1 files. The focused correctness lint check passed. Existing baseline files were not
-rewritten to resolve unrelated lint findings.
+| Run | Backend / condition | Process result | Wall seconds | MT seconds | Application GPU MiB |
+| --- | --- | --- | ---: | ---: | ---: |
+| `20261128T055427-b6d8e3e490c1` | TranslateGemma 4B, recorded FP16 | Complete process; all twelve decoded outputs empty | 297.669 | 273.375 | 8,574 |
+| `20261128T060741-6808d7cd5752` | TranslateGemma 4B, recorded BF16 | Complete; nonempty translations | 40.310 | 23.721 | 8,466 |
+| `20261128T061542-4ad387d88a71` | EuroLLM 9B NF4, sentences | Complete | 79.242 | 36.386 | 6,386 |
+| `20261128T061722-23f434eb6088` | EuroLLM 9B NF4, initial context JSON | Failed; twelve invalid mappings retained | 194.655 | 152.145 | 6,416 |
+| `20261128T062702-8a8706698946` | EuroLLM 9B NF4, revised labeled context | Complete; strict mappings valid | 142.422 | 98.220 | 6,514 |
 
-The final NLLB run sampled 4,408,885,248 bytes process-tree RSS, 1,358 MiB application GPU memory,
-at least 9,808 MiB whole-device free GPU memory and 20,113,141,760 bytes available host RAM;
-no resource guard fired. Process RSS can double-count shared pages and all peaks are sampled.
-Candidate images' tiny CUDA/NF4 checks establish kernels/imports only. Full TranslateGemma,
-EuroLLM, Parakeet, Qwen and Omni model RAM/VRAM requirements remain unmeasured.
+All twelve FP16 Gemma outputs contain 512 generated tokens yet decode to empty strings. The old
+run status says complete because execution completed; those translations are unusable. Switching
+to BF16 resolved this observed failure. **Retain BF16** for this CUDA experiment. The successful
+run's sampled application GPU peak is 8.27 GiB. Its process-tree RSS peak was 5.25 GiB, compared
+with 15.95 GiB for the FP16 attempt. These are different measured runs, not an isolated proof of
+all precision effects.
 
-Published quantized Omni 7B figures around 11.6–11.8 GB for some 15-second examples are for a
-different AWQ/GPTQ implementation. They do not prove safe fit on this shared 12 GiB GPU or predict
-this NF4 path. Full model loading, precision effects, multimodal generation, chunk boundary effects
-and offline auxiliary assets still require real candidate inference. Defaults reserve 8 GiB host RAM,
-2,048 MiB free VRAM and 10 GiB free disk; documented containers cap RAM at 16 GiB without extra
-swap and use four CPUs. Observable cgroup ceilings are recorded in future run execution metadata.
-Limits can be changed as explicit recorded feasibility experiments, without introducing quality profiles.
+The owner's qualitative review preferred Gemma's English output to NLLB on this scene. Bulgarian
+still contains grammatical, terminology and semantic-reversal problems. No verified Italian source
+or target reference supports an accuracy score or final model ranking. The older `precision` field
+records the adapter setting; it is not a retrospective native dtype observation. Older EOS checks
+used tokenizer EOS only and can miss model-specific end-of-turn identifiers. Future runs now record
+the applicable configured EOS and actual loaded dtype separately.
 
-## Evaluation, comparisons and remaining experiments
+The initial EuroLLM context run copied the input object, including `current_dialogue`, instead of
+returning the required translation object. All twelve strict mappings failed; raw responses remain
+saved. The successful manual prompt now labels previous/current/following dialogue separately and
+provides a separate output example. Preserve that prompt. Valid structure did not consistently
+improve meaning over direct sentence translation, and generated IDs/JSON consumed tokens and time.
+EuroLLM remains a feasible alternative, particularly for Bulgarian; its role as a reviewer is untested.
+Its sampled RSS sums were 17.48/17.70/16.56 GiB across these three runs, while host-available RAM
+remained above 17.6 GiB. RSS sums and cgroup accounting measure different things.
 
-Open `data/benchmarks/phase1/italian-clip-comparison-final.{json,md}` for V1 alongside A/B/C/pivot/final
-verification. Open `episode-repetition-limit-comparison.{json,md}` for decoder-limit evidence.
-Complete raw outputs remain in JSON; Markdown excerpts are labeled and do not replace them.
-Use `experiment-compare BASELINE_RUN CANDIDATE_RUN --output NEW.json` for each future candidate.
-Translation matches the exact frozen transcript hash, ASR matches the original extracted audio hash,
-and AV verification remains distinct from recognition. Different clips/corrected sources form separate
-groups. Comparisons never read references or rewrite old run/evaluation files.
+## Actual dedicated ASR experiments
 
-Use `experiment-evaluate` with a separately supplied `kind:reference` artifact for English, German
-or Bulgarian. Optional identity fields are checked. Missing/mismatched references, failed units and
-unexcludable unintelligible intervals leave scores null. Translation-unit times receive no target
-timing score. AV verification is model opinion and never scored as independent proof. Script,
-negation, explicit protected-name spellings, expansion, repetition, emptiness, output limits and
-mapping flags are review signals only. The review form separates faithfulness from naturalness.
+All three ASR candidates consumed the same original 60-second Italian WAV, source timeline
+180–240 seconds. The new alternatives are under `phase1/asr/runs/`; Whisper's stage comes from
+the unchanged V1 clip run above. Wall times include different setup paths and are not ASR accuracy.
 
-Next execute TranslateGemma after authorized model access, then EuroLLM A/B/C/D, Parakeet,
-Qwen on documented languages, and Omni audio-only/AV/verification on identical bounded scenes.
-Keep direct Bulgarian and English-pivot results separate. Repeat the matrix with explicitly corrected
-translation inputs when provided, without exposing them to ASR. Add the three English/German/
-Bulgarian/Italian scenes and independently verified references before claiming accuracy improvements.
-Larger alternatives need a documented rationale after these feasibility measurements.
+| Candidate / run | Transcription seconds | Complete wall seconds | Application GPU MiB | Native evidence |
+| --- | ---: | ---: | ---: | --- |
+| Whisper Large V3 / original clip | 6.167 | 50.684 including MT | 4,154 across V1 stages | V1 segment text/times; native words/confidence unavailable through the adapter |
+| Parakeet TDT V3 / `20261128T063945-d39ded302aa1` | 3.655 | 35.715 | 2,996 | Native word and segment timestamps, raw decoder scores; confidence null |
+| Qwen3-ASR / `20261128T070143-1432ad6a4182` | 12.708 | 30.341 | 4,692 | Untimed text and decoded chunk coverage; no acoustic alignment/confidence |
 
-Stop here for review before integrating production models or constructing the combined V2 episode.
+Parakeet and Qwen both used 16 kHz mono 30-second chunks. Their saved chunk SHA-256 pairs match:
+`18921de309acceb0a2e35a7764c486dfc46bf34fe7198430eeb5460b4c19a331` and
+`e23e5fefe3b23b73d82df7dc774f455e629e5515d0ddf4d7b00ade8d8d4e0e9d`.
+Both show errors at the boundary around the suspected word `provvedere`: Parakeet yields a
+“provare. Vedere” split; Qwen repeats “provvedere. vedere”. Native zero-duration words and other
+raw decoder evidence are retained rather than silently corrected.
+
+Whisper appeared linguistically stronger on this scene in qualitative review. All models disagree
+on names and phrases and may share errors. With no independent Italian reference, **WER and CER
+remain unavailable**, and no definitive accuracy ordering follows. Parakeet declares 25 European
+languages including English, German, Bulgarian and Italian; the Qwen checkpoint documents English,
+German and Italian but not Bulgarian. Forced Qwen language is input configuration, not independent
+language-detection evidence. Decoder scores are not calibrated probabilities.
+
+## Actual Omni attempts and deferral
+
+All attempts are under `phase1/av/runs/`. Successful comparisons use the identical 15-second source
+interval 205–220 seconds and audio stream 1. The audio-only and audiovisual conditions preserve
+that selected audio; bounded video has no substitute audio track.
+
+| Run | Checkpoint / condition | Result | Wall seconds | Inference seconds | Application GPU MiB |
+| --- | --- | --- | ---: | ---: | ---: |
+| `20261128T134622-ea2c9a1a3a3e` | 7B NF4, audio | Failed during loading: reserve crossed | 62.418 | Unavailable | 8,892 |
+| `20261128T135617-11a958efe78f` | 3B NF4, audio | Failed: missing `spk_dict.pt` | 42.367 | Unavailable | 5,268 |
+| `20261128T135902-203d01d6048b` | 3B NF4, audio | Process complete; partially intelligible hypothesis | 64.748 | 19.524 | 5,904 |
+| `20261128T140025-c17bcab8af22` | 3B NF4, audiovisual | Process complete; repeated `piace`, 512-token cap | 92.397 | 51.754 | 7,380 |
+| `20261128T140541-ce9d8ef6d570` | 3B NF4, verification | Process complete; generic English feedback | 53.557 | 19.247 | 7,380 |
+
+The 7B failure reached 1,973 MiB free whole-device memory, below the retained 2,048 MiB reserve.
+Its sampled application GPU peak is not the complete device allocation, and the failed load does
+not provide an inference runtime or fit result. The first 3B attempt exposed an offline asset bug;
+the corrected cache adds the missing auxiliary file and remains separate from the failed cache.
+
+The audio-only result is partly intelligible and does not establish improvement over Whisper.
+Audiovisual recognition repeats `piace` until its output cap. Verification returned “The candidate's
+response is not clear and lacks context” followed by a generic clarification request, without useful
+audio-grounded corrections. No native acoustic timing, confidence or stop reason was exposed by
+these saved runs. Verification output is model opinion, not independent evidence.
+
+**Defer Omni from the initial V2 pipeline.** Preserve both variants, adapters and all failed/raw
+results for later research. This iteration does not optimize or rerun multimodal inference. The 3B
+checkpoint has Qwen Research terms; the 7B checkpoint lists Apache 2.0. They are distinct assets
+and licence scopes, as recorded in the [model register](model-register.md).
+
+## Revisions, environments and infrastructure repairs
+
+The prepared identities and per-run manifests record file SHA-256 values. Successfully prepared
+local checkpoints identify these immutable revisions:
+
+| Checkpoint | Revision |
+| --- | --- |
+| TranslateGemma 4B | `10042cb0e6e7fdce748996a71dc3dc432a4e0c89` |
+| EuroLLM 9B Instruct | `f7ae2bc3bcbb538c0b93fa6cfbf388d9898b1ace` |
+| Parakeet TDT V3 | `541d1f99c6b0c3cd0b11a95167540bb8edefd82b` |
+| Qwen3-ASR 1.7B | `7278e1e70fe206f11671096ffdd38061171dd6e5` |
+| Omni 3B, original and fixed auxiliary asset directories | `f75b40e3da2003cdd6e1829b1f420ca70797c34e` |
+| Omni 7B | `ae9e1690543ffd5c0221dc27f79834d0294cba00` |
+
+The local NLLB directory remains an assembled snapshot: tokenizer/config
+`f8d333a098d19b4fd9a8b18f94170487ad3f821d`, SafeTensors weights
+`a3e77be725cf30383f1faeb8d2f0b0ea98ac554e`. Offline behavior works; numerical equivalence to one
+upstream checkpoint remains unverified. V1 baseline runtime identity and conversion revisions are
+retained as originally exposed; no missing revision is invented.
+
+Each alternative has a separate Docker image. Built environments saved `pip freeze`, `pip inspect`
+and `pip check` evidence under `phase1/preparation/`. Recipes pin direct dependencies, not complete
+transitive locks. Preserve actual image identities and resolved records for reproduction. The
+working V1 stack is Python 3.12.3, Torch 2.6.0+cu124 and cuDNN 9.1. Host Python and host GPU probing
+are separate from the successful container runtime.
+
+Historical runtime repairs remain separate from algorithm changes: NeMo 2.4 uses Transformers
+4.51.3 with PEFT 0.15.2; PyArrow 20 avoids a NumPy compatibility failure; executable `/tmp` is needed
+for Triton helpers; Omni uses a working PyAV 18 wheel. Initial gated Gemma preparation and other
+failed setup logs remain preserved even though subsequent authorized preparation succeeded.
+
+The focused repairs in this iteration are:
+
+- `assets.py` supports explicit Omni `3b`/`7b` variants, resolves immutable commits and explicitly
+  fetches required `spk_dict.pt` despite generic `.pt` exclusions. Existing destinations are refused;
+  partial failed downloads remain available. Prepared files, variant and download policy are hashed
+  and recorded without changing old cache records.
+- Candidate images default HF, Hub and Xet caches to writable `/tmp` directories. The
+  [environment guide](../benchmarks/environments/README.md) supplies explicit non-root cache options
+  for existing images and a preparation command with no media/transcript mount. Models stay read-only
+  during inference.
+- Translation and Omni adapters expose loaded model dtype, parameter storage dtype counts and native
+  quantization compute settings when available. Generated outputs record applicable EOS identifiers,
+  final token, configured cap observations and available termination evidence. Native stop reasons
+  remain null when the API does not expose them. Recorded/requested precision and actual observations
+  are separate; old manifests are never retroactively rewritten.
+- Benchmark assessment separates process completion, valid output structure and heuristic usability.
+  Empty text, cap hits, repetition and unhelpful verification responses remain saved for review.
+  Screening is not semantic accuracy, and usable-looking output is not verified dialogue.
+
+## Audio, references and the next review gate
+
+The isolated audio tools add explicit original-audio control, channel selection/downmix,
+optional lightweight enhancement, silence-aware chunk proposals, five-second overlap and conservative
+within-model deduplication using native timestamps where exposed. Preparation commands and provenance
+are recorded. Signal activity/silence are heuristics, not proof of speech; possible speech loss must
+be reviewed against the untouched control. Untimed hypotheses retain overlapping alternatives and
+uncertainty rather than receiving fabricated word times. Full independent multi-ASR reconciliation
+is a later experiment.
+
+The local dataset workflow reuses inventory metadata and falls back to FFprobe where needed. It
+ranks English-audio files containing English and Bulgarian embedded references, retaining exact
+stream identities, subtitle roles, dispositions and codecs. Text references are preferred;
+image tracks are reported separately without OCR. Known AI-generated references are excluded.
+See [reference dataset discovery and preparation](reference-dataset.md) for the candidate report,
+explicit selection contract, offline mounts and commands.
+
+The actual [local discovery report](../data/benchmarks/datasets/discovery/candidates-20261128.md)
+contains **113 text-pair candidates across 76 whole-title groups** (72 movies and 41 episodes),
+plus **25 image pairs**. It considered 3,784 files, reused 3,755 inventory entries and re-probed
+29 incomplete entries. One existing corrupt Black Mirror special remains a recorded probe failure.
+Known generated external subtitle filenames were ignored; no embedded track was positively tagged
+as AI generated in this snapshot. Unknown provenance remains unverified. No real samples were
+extracted, and all title splits remain unassigned pending selection.
+
+The immediate target is **twelve 60–120-second scenes from at least four independent titles**,
+covering clear/noisy/overlapping/quiet speech, accents and terminology. Reserve different titles
+for holdout evaluation before model selection. Embedded subtitles begin as unverified references;
+human-reviewed subtitle references and manually verified verbatim transcriptions are distinct
+quality levels. Original payloads/timestamps and new normalized/corrected versions remain separate.
+English/Bulgarian temporal coverage supports many-to-many cue groups rather than forced one-to-one
+translation pairs.
+
+ASR-only and end-to-end inference mount audio without evaluation references. Translation-only
+inference can receive a verified English source artifact and never the Bulgarian reference. WER/CER
+against unverified subtitle text are explicitly approximate; verified verbatim speech supports the
+stronger ASR claim. Lexical translation metrics, synchronization, readability, coverage and repetition
+provide separate diagnostics, not definitive semantic accuracy. Local semantic metrics remain
+separately prepared evaluator assets and must not enter the inference contract.
+
+**Stop after discovery for sample selection and review.** No library-wide extraction or real selected
+sample experiment is automatic. The existing initial multilingual objective remains: three scenes
+in each of English, German, Bulgarian and Italian where reliable references are available, followed
+by roughly forty scenes and independent held-out titles. The English/Bulgarian local dataset is the
+next practical source of reference-backed evidence, not a replacement for later language coverage.
+
+Future reconciliation interfaces must preserve alternative time/text hypotheses, disputes and native
+evidence; majority agreement is not truth. Future translation experiments will compare direct and
+English-pivot Bulgarian using identical frozen or explicitly corrected sources, separate dialogue
+reconstruction from cue formatting, and test plain-text EuroLLM context output with Python-managed
+IDs. Names, titles, speaker relationships, negation and completeness require independent checks.
+Selective verification/retries remain hypotheses rather than assigned production roles.
+
+Preserve the Italian regression cases: Antonio/Commission substitution, NLLB loops, invented `Sire`
+dialogue, `provvedere` at the chunk boundary, competing `Conte Ristori` hypotheses, `alto` versus
+`altro tradimento`, and king–subject reversals in translation. No suspected correction is promoted
+to ground truth without independent review.
+
+## Changed files and validation evidence
+
+New modules are `audio.py`, `dataset.py`, `dataset_cli.py`, `model_telemetry.py`, `output_quality.py`
+and `reference_evaluation.py`. Existing benchmark CLI, experimental ASR/MT/AV adapters, model asset
+preparation, runner, comparison and evaluators are updated. V1 inference algorithms are unchanged.
+New evaluation-only Docker/requirements files and four focused test modules accompany the changes;
+the existing ASR test module also gains a wrapper dtype regression. Documentation updates cover this
+report, `PLAN.md`, README, model register, environment/experiment guides and `reference-dataset.md`.
+The user's successful BF16 and labeled-context prompt edits are retained.
+
+The ordinary suite passes **178 tests on Python 3.12.16 and 178 on host Python 3.14**. These include
+the existing V1 parity checks and new synthetic FFmpeg cases for multistream references, nonzero
+container timestamps, center/channel extraction, overlap, signal loss, cleanup and reference
+separation. Dataset tests cover human review, English-only export, evaluation identity and whole-title
+split rejection before extraction. The GPU suite was checked separately: **one opt-in test skipped**;
+no new GPU model measurement is claimed.
+
+The isolated SacreBLEU 2.5.1 environment passes **nine evaluation tests**, including actual exact-match
+BLEU/chrF++ and native signatures; `uv pip check` passes. Its resolved seven-package environment is
+saved under local benchmark storage. Without this optional dependency the ordinary suite checks
+explicit null metric behavior. Candidate model environments were not rebuilt this iteration.
+
+Ruff passes all new/modified experimental modules and new tests, and the full benchmark package
+passes the focused E4/E7/E9/F checks. Full-package default lint still reports twelve existing Phase 0
+findings in `artifacts.py`, `baseline.py`, `inspection.py` and `runner.py`; these unrelated style/type
+findings were left unchanged. `git diff --check` passes. The actual per-run consolidation is saved in
+`data/benchmarks/phase1/consolidation-20261128.json`, without rewriting historical manifests.
+
+All candidate measurements in this report come from existing saved experiments. This iteration's
+infrastructure and synthetic tests do not claim a new GPU model run, a preprocessing quality gain,
+a verified reference dataset or a combined V2 episode. Review the candidate discovery report next;
+model selection remains blocked on suitable independently reviewed samples.

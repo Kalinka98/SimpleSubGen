@@ -5,28 +5,62 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .model_telemetry import generation_telemetry, observe_model
 
-def context_messages(unit: dict, source: str, target: str) -> list[dict]:
-    """Instruction tuning is used only by EuroLLM, never by NLLB or TranslateGemma."""
+
+def context_messages(
+    unit: dict,
+    source: str,
+    target: str,
+) -> list[dict]:
+    expected_output = json.dumps(
+        {
+            "unit_id": unit["unit_id"],
+            "source_ids": unit["source_ids"],
+            "text": "<translation>",
+        },
+        ensure_ascii=False,
+    )
+
+    prompt = f"""
+You are a professional subtitle translator.
+
+Translate the CURRENT DIALOGUE from {source} into {target}.
+
+PREVIOUS DIALOGUE:
+{unit.get("previous_text", "")}
+
+CURRENT DIALOGUE:
+{unit["text"]}
+
+FOLLOWING DIALOGUE:
+{unit.get("next_text", "")}
+
+Translation requirements:
+- Translate every statement in the current dialogue.
+- Use the previous and following dialogue only as context.
+- Preserve meaning, names, titles, negation and formality.
+- Preserve distinctions between speakers.
+- Use natural grammar and punctuation in {target}.
+- Do not invent, omit or summarize dialogue.
+- Do not translate the neighboring dialogue.
+
+Return exactly one JSON object in the following format:
+
+{expected_output}
+
+Replace <translation> with the actual {target} translation
+of the CURRENT DIALOGUE.
+
+Keep unit_id and source_ids unchanged.
+Do not repeat the original dialogue.
+Do not include explanations or Markdown.
+""".strip()
+
     return [
         {
             "role": "user",
-            "content": (
-                f"Translate the current dialogue from {source} to {target}. Preserve names, titles, "
-                "negation and deliberate repetitions. Neighboring dialogue is context only; do not "
-                "translate or add it. Return exactly one JSON object with keys unit_id, source_ids, "
-                "text. Copy unit_id and source_ids exactly. No other text.\n"
-                + json.dumps(
-                    {
-                        "unit_id": unit["unit_id"],
-                        "source_ids": unit["source_ids"],
-                        "previous_dialogue": unit.get("previous_text", ""),
-                        "current_dialogue": unit["text"],
-                        "following_dialogue": unit.get("next_text", ""),
-                    },
-                    ensure_ascii=False,
-                )
-            ),
+            "content": prompt,
         }
     ]
 
@@ -47,6 +81,7 @@ class TranslationBackend:
     def __init__(self, backend: str, model_path: Path, request: dict):
         self.backend, self.path, self.request = backend, model_path, request
         self.model = self.tokenizer = self.processor = None
+        self.observed_settings = None
 
     def load(self) -> None:
         import torch
@@ -61,8 +96,21 @@ class TranslationBackend:
         elif self.backend == "translategemma":
             from transformers import AutoModelForImageTextToText, AutoProcessor
 
-            self.processor = AutoProcessor.from_pretrained(self.path, local_files_only=True)
+            if device.startswith("cuda"):
+                if not torch.cuda.is_bf16_supported():
+                    raise RuntimeError(
+                        "TranslateGemma requires BF16 support for this CUDA experiment"
+                    )
+
+                options["torch_dtype"] = torch.bfloat16
+
+            self.processor = AutoProcessor.from_pretrained(
+                self.path,
+                local_files_only=True,
+            )
+
             self.tokenizer = self.processor.tokenizer
+
             self.model = AutoModelForImageTextToText.from_pretrained(
                 self.path,
                 **options,
@@ -86,6 +134,7 @@ class TranslationBackend:
         else:
             raise ValueError(f"Unknown translation backend: {self.backend}")
         self.model.eval()
+        self.observed_settings = observe_model(self.model)
 
     def translate(self, unit: dict, source: str, target: str) -> dict:
         import torch
@@ -166,17 +215,25 @@ class TranslationBackend:
         sequence_tokens = len(output)
         tokens = output if self.backend == "nllb" else output[input_tokens:]
         raw = self.tokenizer.decode(tokens, skip_special_tokens=True)
-        eos = self.tokenizer.eos_token_id
-        eos_ids = eos if isinstance(eos, list) else [eos]
+        output_tokens = len(tokens) - 1 if self.backend == "nllb" else len(tokens)
         metadata = {
             "input_tokens": input_tokens,
-            "output_tokens": len(tokens) - 1 if self.backend == "nllb" else len(tokens),
+            "output_tokens": output_tokens,
             "output_tokens_note": "Generated tokens include language/EOS specials; encoder-decoder start excluded",
             "output_sequence_tokens": sequence_tokens,
             "max_new_tokens": maximum if self.backend != "nllb" else None,
             "sequence_limit": generation.get("max_length"),
-            "ended_with_eos": int(output[-1]) in eos_ids if len(output) else False,
             "decoding": generation,
+            **generation_telemetry(
+                self.model,
+                self.tokenizer,
+                tokens,
+                output_tokens=output_tokens,
+                output_sequence_tokens=sequence_tokens,
+                max_new_tokens=maximum if self.backend != "nllb" else None,
+                sequence_limit=generation.get("max_length"),
+                generation_options=generation,
+            ),
         }
         return {"raw_output": raw, "generation": metadata}
 

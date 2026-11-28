@@ -1,0 +1,10 @@
+FROM python:3.12.3-slim-bookworm
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
+COPY benchmarks/environments/evaluation.requirements.txt /opt/requirements.txt
+RUN python -m pip install --no-cache-dir -r /opt/requirements.txt \
+    && python -m pip check \
+    && python -m pip freeze --all > /opt/resolved.freeze.txt
+WORKDIR /app
+COPY benchmarks /app/benchmarks
+COPY core /app/core
+ENTRYPOINT ["python", "-m", "benchmarks"]

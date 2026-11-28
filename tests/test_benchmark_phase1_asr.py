@@ -11,7 +11,6 @@ from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
 
 from benchmarks.asr_backends import ASRBackend, _chunks, _json_native
-
 from core.languages import get_language
 from core.models import Segment, TranscriptionResult
 
@@ -174,7 +173,9 @@ class ASRBackendTests(unittest.TestCase):
             @classmethod
             def from_pretrained(cls, path, **kwargs):
                 loads.append((path, kwargs))
-                return cls()
+                wrapper = cls()
+                wrapper.model = SimpleNamespace(dtype="float16", parameters=lambda: iter([]))
+                return wrapper
 
             def transcribe(inner, **kwargs):
                 calls.append(kwargs)
@@ -188,6 +189,7 @@ class ASRBackendTests(unittest.TestCase):
         backend = ASRBackend("qwen-asr", self.model_path, self.request)
         with patch.dict(sys.modules, {"qwen_asr": qwen, "torch": torch}):
             backend.load()
+            self.assertEqual(backend.observed_settings["model_dtype"], "float16")
             with patch("benchmarks.asr_backends.subprocess.run", side_effect=self.fake_ffmpeg):
                 result = backend.transcribe(self.audio, "it", 31)
             backend.close()

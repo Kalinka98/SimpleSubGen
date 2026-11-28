@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from .model_telemetry import generation_telemetry, observe_model
+
 
 def messages_for(
     audio: Path, video: Path | None, candidate: dict | None, language: str
@@ -43,6 +45,7 @@ class AVBackend:
     def __init__(self, backend: str, model_path: Path, request: dict):
         self.path, self.request = model_path, request
         self.model = self.processor = None
+        self.observed_settings = None
 
     def load(self) -> None:
         import torch
@@ -72,6 +75,7 @@ class AVBackend:
             ),
         )
         self.model.eval()
+        self.observed_settings = observe_model(self.model)
 
     def recognize(self, audio: Path, video: Path | None, candidate: dict | None) -> dict:
         import torch
@@ -111,6 +115,8 @@ class AVBackend:
         decoded = self.processor.batch_decode(
             [tokens], skip_special_tokens=True, clean_up_tokenization_spaces=False
         )[0]
+        # The text thinker owns the applicable generation configuration, not the talker.
+        thinker = getattr(self.model, "thinker", self.model)
         return {
             "text": decoded,
             "segments": [],
@@ -122,13 +128,23 @@ class AVBackend:
             "generation": {
                 "input_tokens": input_tokens,
                 "output_tokens": len(tokens),
+                "output_sequence_tokens": len(output[0]),
                 "max_new_tokens": maximum,
+                **generation_telemetry(
+                    thinker,
+                    getattr(self.processor, "tokenizer", None),
+                    tokens,
+                    output_tokens=len(tokens),
+                    output_sequence_tokens=len(output[0]),
+                    max_new_tokens=maximum,
+                ),
             },
             "configuration": {
                 "quantization": "experimental bitsandbytes NF4",
                 "video_fps": 1,
                 "audio_in_video": False,
                 "talker_enabled": False,
+                "observed_model": self.observed_settings,
             },
             "memory_note": "This NF4 path has not been validated against published AWQ memory figures",
         }
