@@ -1,4 +1,6 @@
+import argparse
 import copy
+import io
 import os
 import subprocess
 import tempfile
@@ -11,6 +13,7 @@ from benchmarks.asr_batch import (
     CONDITIONS,
     _binding,
     _printed_run,
+    add_commands,
     docker_command,
     execute_batch,
     plan_batch,
@@ -208,6 +211,120 @@ class ASRBatchTests(unittest.TestCase):
         )
         self.assertEqual(len(calls), 5)
 
+    def test_new_job_limit_skips_reuses_and_resumes_without_repeating_successes(self):
+        initial = self.plan()
+        for index in (1, 4):
+            self.make_run(initial["jobs"][index])
+        self.plan_path.unlink()
+        plan = self.plan()
+        calls = []
+
+        def execute(plan, job, attempt):
+            calls.append(job["job_id"])
+            return self.make_run(job, Path(attempt["directory"]) / "output" / "runs" / "bounded")
+
+        for expected_calls in (1, 2, 3):
+            state = execute_batch(
+                self.plan_path,
+                self.state_path,
+                execute=True,
+                max_new_jobs=1,
+                executor=execute,
+            )
+            self.assertEqual(len(calls), expected_calls)
+            self.assertEqual(len(state["jobs"]), 5)
+            completed = [row for row in state["jobs"].values() if row["status"] == "complete"]
+            self.assertEqual(len(completed), expected_calls + 2)
+            for index in (1, 4):
+                row = state["jobs"][plan["jobs"][index]["job_id"]]
+                self.assertEqual(row["operation"], "reused")
+                self.assertEqual(row["attempts"], [])
+        self.assertEqual(len(set(calls)), 3)
+        execute_batch(
+            self.plan_path,
+            self.state_path,
+            execute=True,
+            max_new_jobs=1,
+            executor=lambda *args: self.fail("completed jobs must not run again"),
+        )
+
+    def test_new_job_limit_counts_cpu_replay_and_leaves_later_inference_pending(self):
+        initial = self.plan()
+        for index in range(3):
+            self.make_run(initial["jobs"][index])
+        raw = copy.deepcopy(initial["jobs"][3])
+        raw["configuration"]["reconciliation_strategy"] = "timestamp-iou"
+        self.make_run(raw)
+        self.plan_path.unlink()
+        plan = self.plan()
+
+        def replay(source, *, strategy, output_root):
+            self.assertEqual(strategy, "midpoint-ownership")
+            return self.make_run(plan["jobs"][3], output_root / "runs" / "cpu-replay")
+
+        with patch("benchmarks.replay.replay_reconciliation", side_effect=replay) as replay_mock:
+            state = execute_batch(
+                self.plan_path,
+                self.state_path,
+                execute=True,
+                max_new_jobs=1,
+                executor=lambda *args: self.fail("replay consumes the only new-work slot"),
+            )
+        replay_mock.assert_called_once()
+        self.assertEqual(state["jobs"][plan["jobs"][3]["job_id"]]["operation"], "replayed")
+        self.assertEqual(state["jobs"][plan["jobs"][4]["job_id"]]["status"], "pending")
+
+    def test_invalid_new_job_limits_are_rejected_before_state_creation(self):
+        self.plan()
+        for value in (True, False, 0, -1, 1.5, "1"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "positive integer"):
+                execute_batch(self.plan_path, self.state_path, execute=True, max_new_jobs=value)
+            self.assertFalse(self.state_path.exists())
+
+    def test_new_job_limit_cli_requires_a_positive_integer(self):
+        parser = argparse.ArgumentParser()
+        add_commands(parser.add_subparsers(dest="command", required=True))
+        arguments = ["asr-batch-run", "--plan", "plan.json", "--state", "state.json"]
+        self.assertIsNone(parser.parse_args(arguments).max_new_jobs)
+        self.assertEqual(parser.parse_args([*arguments, "--max-new-jobs", "1"]).max_new_jobs, 1)
+        for value in ("0", "-1", "1.5", "invalid"):
+            with self.subTest(value=value), patch("sys.stderr", new=io.StringIO()):
+                with self.assertRaises(SystemExit) as raised:
+                    parser.parse_args([*arguments, "--max-new-jobs", value])
+                self.assertEqual(raised.exception.code, 2)
+
+    def test_preview_with_limit_binds_reuses_without_starting_new_work(self):
+        initial = self.plan()
+        self.make_run(initial["jobs"][-1])
+        self.plan_path.unlink()
+        plan = self.plan()
+        state = execute_batch(
+            self.plan_path,
+            self.state_path,
+            max_new_jobs=1,
+            executor=lambda *args: self.fail("preview cannot execute"),
+        )
+        self.assertEqual(state["jobs"][plan["jobs"][-1]["job_id"]]["status"], "complete")
+        self.assertTrue(all(not row["attempts"] for row in state["jobs"].values()))
+
+    def test_failed_bounded_attempt_stops_new_work_but_binds_later_reuse(self):
+        initial = self.plan()
+        self.make_run(initial["jobs"][-1])
+        self.plan_path.unlink()
+        plan = self.plan()
+        failed = Mock(side_effect=ValueError("backend unavailable"))
+        state = execute_batch(
+            self.plan_path,
+            self.state_path,
+            execute=True,
+            max_new_jobs=1,
+            executor=failed,
+        )
+        failed.assert_called_once()
+        self.assertEqual(state["jobs"][plan["jobs"][0]["job_id"]]["status"], "failed")
+        self.assertEqual(state["jobs"][plan["jobs"][-1]["job_id"]]["status"], "complete")
+        self.assertEqual(len(state["jobs"]), 5)
+
     def test_failed_attempt_preserved_and_resumed(self):
         self.plan()
         with patch(
@@ -281,6 +398,21 @@ class ASRBatchTests(unittest.TestCase):
         mounts = [command[i + 1] for i, item in enumerate(command) if item == "--mount"]
         self.assertIn(f"type=bind,src={self.audio},dst=/input/audio.wav,readonly", mounts)
         self.assertFalse(any("dst=/input," in item for item in mounts))
+
+    def test_whisper_command_supplies_configuration_workarounds_and_readonly_torch_cache(self):
+        plan = self.plan()
+        command = docker_command(plan, plan["jobs"][0], self.root / "output", "whisper-control")
+        environment = [command[i + 1] for i, item in enumerate(command) if item == "-e"]
+        for required in (
+            "TARGET_LANGUAGES=en,bg",
+            "PREFERRED_AUDIO_LANGUAGE=en,fr,it,es,ja,de",
+            "TORCH_HOME=/torch-cache",
+            "HF_HUB_OFFLINE=1",
+            "TRANSFORMERS_OFFLINE=1",
+        ):
+            self.assertEqual(environment.count(required), 1)
+        mounts = [command[i + 1] for i, item in enumerate(command) if item == "--mount"]
+        self.assertIn(f"type=bind,src={self.cache},dst=/torch-cache,readonly", mounts)
 
     def test_plan_and_resume_refuse_tampering_and_holdout_title_leakage(self):
         self.selection["samples"][1]["title"] = "Development"
@@ -395,6 +527,15 @@ class ASRBatchTests(unittest.TestCase):
         write_json(self.config_path, self.config)
         model = self.plan()["jobs"][0]["model"]
         self.assertEqual(set(model["identity"]["files"]), {"weights.bin"})
+
+    def test_host_source_snapshot_is_distinct_from_runtime_provenance(self):
+        source = self.root / "config" / "defaults.py"
+        source.parent.mkdir()
+        source.write_text("Host configuration differs from the image")
+        plan = self.plan()
+        self.assertEqual(plan["code_sha256"]["config/defaults.py"], sha256_file(source))
+        self.assertIn("Orchestrator host source snapshot", plan["code_sha256_note"])
+        self.assertNotIn("v1_runtime", plan["jobs"][0]["model"]["identity"])
 
     def test_documentation_files_do_not_prevent_runtime_equivalent_reuse(self):
         job = self.plan()["jobs"][0]

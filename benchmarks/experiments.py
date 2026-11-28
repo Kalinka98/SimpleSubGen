@@ -331,6 +331,10 @@ def _asr(source: Path, spec: dict, manifest: dict, directory: Path, factory) -> 
         with _measure(manifest, directory, "model_load"):
             backend.load()
             _record_loaded_model(manifest, backend, spec["backend"])
+            if spec["backend"] == "whisper":
+                from .runtime_provenance import v1_runtime_provenance
+
+                manifest["runtime"]["v1_runtime"] = v1_runtime_provenance(backend)
         with _measure(manifest, directory, "transcription"):
             value = backend.transcribe(source, spec["language"], duration)
         write_json(
@@ -383,6 +387,12 @@ def execute(
                 "qwen-asr",
                 "bitsandbytes",
                 "qwen-omni-utils",
+                "faster-whisper",
+                "stable-ts-whisperless",
+                "ctranslate2",
+                "huggingface-hub",
+                "torchaudio",
+                "onnxruntime",
             ):
                 try:
                     manifest["runtime"]["packages"][name] = importlib.metadata.version(name)
@@ -392,6 +402,10 @@ def execute(
                 p.name: sha256_file(p)
                 for p in sorted(Path(__file__).parent.glob("*.py"))
             }
+            manifest["runtime"]["adapter_sha256_note"] = (
+                "Measured by this worker against its benchmark package files, which may be host-mounted. "
+                "These hashes do not identify baked application modules or the host plan source snapshot."
+            )
             if spec["task"] == "translate":
                 _translate(
                     source, spec, manifest, directory, translation_factory or TranslationBackend

@@ -6,6 +6,7 @@ exact completed runs; it never chooses the newest directory or changes a run.
 
 from __future__ import annotations
 
+import argparse
 import copy
 import fcntl
 import hashlib
@@ -409,7 +410,7 @@ def plan_batch(selection_path: Path, config_path: Path, output_path: Path) -> di
             "Batch outputs must be separate from source media, samples and model/cache inputs"
         )
     source_files = sorted((code_root / "benchmarks").glob("*.py"))
-    for package in ("transcription", "core"):
+    for package in ("config", "transcription", "core"):
         source_files.extend(sorted((code_root / package).rglob("*.py")))
     plan = {
         "schema_version": 1,
@@ -423,6 +424,11 @@ def plan_batch(selection_path: Path, config_path: Path, output_path: Path) -> di
         "code_sha256": {
             str(path.relative_to(code_root)): sha256_file(path) for path in source_files
         },
+        "code_sha256_note": (
+            "Orchestrator host source snapshot. Only the benchmark package is mounted into inference; "
+            "V1 application modules are loaded from the pinned image. These host hashes do not attest "
+            "the baked implementation; see each Whisper worker's runtime.v1_runtime evidence."
+        ),
         "output_root": str(output_root.resolve()),
         "jobs": jobs,
         "evaluation": {"samples": references},
@@ -487,6 +493,8 @@ def docker_command(plan: dict, job: dict, output: Path, container_name: str) -> 
         "TRANSFORMERS_OFFLINE": "1",
         "HF_HUB_DISABLE_TELEMETRY": "1",
         "TORCH_HOME": "/torch-cache",
+        "TARGET_LANGUAGES": "en,bg",
+        "PREFERRED_AUDIO_LANGUAGE": "en,fr,it,es,ja,de",
     }.items():
         command.extend(["-e", f"{key}={value}"])
     mounts = [
@@ -569,14 +577,27 @@ def _docker_execute(plan: dict, job: dict, attempt: dict) -> Path:
 
 
 def execute_batch(
-    plan_path: Path, state_path: Path, *, execute: bool = False, executor=None
+    plan_path: Path,
+    state_path: Path,
+    *,
+    execute: bool = False,
+    max_new_jobs: int | None = None,
+    executor=None,
 ) -> dict:
-    """Preview/bind existing successes by default. --execute alone permits new inference.
+    """Bind successes; --execute permits at most max_new_jobs new attempts, if set.
+
+    Reused, already completed and recovered runs do not consume the per-invocation
+    budget. New inference and CPU replay attempts each consume one slot, including
+    failures. All compatible historical successes are bound even after the limit.
 
     A running attempt after an interrupted supervisor is recovered only from its
     printed run ID. Otherwise it blocks resume until the named container is checked;
     blindly repeating it could overlap models or duplicate a completed inference.
     """
+    if max_new_jobs is not None and (
+        isinstance(max_new_jobs, bool) or not isinstance(max_new_jobs, int) or max_new_jobs < 1
+    ):
+        raise ValueError("max_new_jobs must be a positive integer")
     plan_path, state_path = Path(plan_path).resolve(), Path(state_path).resolve()
     plan = validate_plan(plan_path)
     output_root = Path(plan["output_root"])
@@ -606,6 +627,8 @@ def execute_batch(
                 "jobs": {},
             }
         checked_models = set()
+        new_jobs = 0
+        execution_stopped = False
         for job in plan["jobs"]:
             key = job["job_id"]
             row = state["jobs"].setdefault(key, {"status": "pending", "attempts": []})
@@ -635,7 +658,11 @@ def execute_batch(
                 row.update(reuse)
                 write_json(state_path, state)
                 continue
-            if not execute:
+            if (
+                not execute
+                or execution_stopped
+                or (max_new_jobs is not None and new_jobs >= max_new_jobs)
+            ):
                 continue
             for relative, digest in plan.get("code_sha256", {}).items():
                 if sha256_file(Path(plan["code_root"]) / relative) != digest:
@@ -668,6 +695,7 @@ def execute_batch(
             row["attempts"].append(attempt)
             row.update(status="running", error=None)
             write_json(state_path, state)
+            new_jobs += 1
             try:
                 if reuse:
                     # Exact frozen source only; replay never reads sample references or media.
@@ -705,9 +733,21 @@ def execute_batch(
                 state["updated_at"] = utc_now()
                 write_json(state_path, state)
             if row["status"] == "failed":
-                break  # Preserve the failure; explicit resume retries it before further models.
+                # Preserve the failure; resume retries it before further new work.
+                # Continue binding later historical successes without running models.
+                execution_stopped = True
         write_json(state_path, state)
         return state
+
+
+def _positive_integer(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be a positive integer") from exc
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return number
 
 
 def add_commands(commands) -> None:
@@ -727,6 +767,11 @@ def add_commands(commands) -> None:
         action="store_true",
         help="Explicitly permit missing GPU inference and CPU replays",
     )
+    run.add_argument(
+        "--max-new-jobs",
+        type=_positive_integer,
+        help="Limit newly started inference/replay attempts per invocation; reused runs are free",
+    )
 
 
 def dispatch(args) -> int:
@@ -737,10 +782,21 @@ def dispatch(args) -> int:
             f"Compatible existing runs: {sum(bool(j['reuse']) for j in plan['jobs'])}"
         )
         return 0
-    state = execute_batch(args.plan, args.state, execute=args.execute)
+    state = execute_batch(
+        args.plan, args.state, execute=args.execute, max_new_jobs=args.max_new_jobs
+    )
     counts = {
         status: sum(row["status"] == status for row in state["jobs"].values())
         for status in ("complete", "pending", "failed", "running")
     }
-    print(json.dumps({"state": str(args.state.resolve()), "execute": args.execute, **counts}))
+    print(
+        json.dumps(
+            {
+                "state": str(args.state.resolve()),
+                "execute": args.execute,
+                "max_new_jobs": args.max_new_jobs,
+                **counts,
+            }
+        )
+    )
     return int(bool(counts["failed"]))

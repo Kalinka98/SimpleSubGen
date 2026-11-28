@@ -1,5 +1,9 @@
 # Expanded reference-backed ASR evaluation
 
+Subsequent approved preflight: [one bounded Whisper batch smoke test](asr-batch-preflight.md)
+completed with new immutable v2 plan/state files. The preparation snapshot below and its original
+plans, references and measurements remain preserved; the full matrix still awaits review.
+
 This iteration prepares development data and the execution workflow. It stops before the complete
 GPU matrix. Groundhog Day 02 midpoint ownership scored 3.75% normalized WER against its frozen,
 human-declared verbatim reference, versus 5.83% for the Parakeet control. That single scene does

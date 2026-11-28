@@ -234,3 +234,13 @@ records the requirement without changing reconciliation or tuning its parameters
 See [the expanded preparation, listening and batch workflow](docs/expanded-asr-evaluation.md).
 Preparation and CPU-only reuse/evaluation do not establish generalization. Stop before the GPU
 matrix for review; do not commit, push or change production behavior.
+
+## ASR batch execution preflight
+
+The expanded preparation was approved in principle. Confirm pinned Whisper configuration and
+offline cache compatibility, preserve explicit target/preferred-language environment values, record
+actual worker-side V1 provenance separately from host source hashes and add bounded execution.
+Freeze new immutable plan/state files and run exactly one pending Whisper job through the actual
+batch runner. Check transcript, manifest, guards, separate evaluation and preview resume; preserve
+all existing references/media/history. Stop before the remaining matrix, without committing or
+pushing. See [the completed preflight report and continuation commands](docs/asr-batch-preflight.md).
