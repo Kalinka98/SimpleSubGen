@@ -12,7 +12,11 @@ def context_messages(
     unit: dict,
     source: str,
     target: str,
+    *,
+    output_format: str = "json",
 ) -> list[dict]:
+    if output_format not in {"json", "plain"}:
+        raise ValueError("Context output format must be json or plain")
     expected_output = json.dumps(
         {
             "unit_id": unit["unit_id"],
@@ -45,6 +49,11 @@ Translation requirements:
 - Do not invent, omit or summarize dialogue.
 - Do not translate the neighboring dialogue.
 
+""".strip()
+
+    if output_format == "json":
+        prompt += f"""
+
 Return exactly one JSON object in the following format:
 
 {expected_output}
@@ -55,7 +64,15 @@ of the CURRENT DIALOGUE.
 Keep unit_id and source_ids unchanged.
 Do not repeat the original dialogue.
 Do not include explanations or Markdown.
-""".strip()
+""".rstrip()
+    else:
+        # The caller owns the unit identity and attaches it to this one response.
+        # Keep the successful labeled source-context prompt; IDs are not model work.
+        prompt += """
+
+Return only the translation of the CURRENT DIALOGUE as plain text.
+Do not return identifiers, JSON, the original dialogue, explanations or Markdown.
+""".rstrip()
 
     return [
         {
@@ -181,7 +198,10 @@ class TranslationBackend:
         else:
             if self.request["strategy"] == "context":
                 messages = context_messages(
-                    unit, get_language(source).english_name, get_language(target).english_name
+                    unit,
+                    get_language(source).english_name,
+                    get_language(target).english_name,
+                    output_format=self.request.get("context_output", "json"),
                 )
             else:
                 messages = [

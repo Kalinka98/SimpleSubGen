@@ -15,10 +15,12 @@ Initial Phase 1 model feasibility and the Groundhog Day 02 overlap experiment ar
 reference-backed generalization and final model selection remain open. The development matrix
 now contains 60 completed conditions. Versioned CPU-only evaluation and three-scene error analysis
 are complete and reviewed. Phase 2 reference-independent hypothesis correspondence and conflict
-indexing are complete and reviewed. The current Phase 2.1 authorization registers the operator's
-reviewed references and evaluates frozen candidates and alignments on CPU, including retrospective
-oracles. **Stop before automatic hypothesis selection, LLM correction or production integration,
-without new GPU inference.** Reserve Black Mirror and Rick
+indexing are complete and reviewed. Phase 2.1 reviewed-reference evaluation and retrospective
+oracles are complete and approved. Phase 3.0 prepares Bulgarian reference review, deterministic
+dialogue reconstruction and a frozen translation-only experiment plan. **Stop before translation
+inference, automatic hypothesis selection, LLM correction or production integration.** Defer the
+shared alignment lattice and multi-model selection until after translation and subtitle reconstruction
+experiments. Reserve Black Mirror and Rick
 and Morty as independent holdout titles. Stop before full independent-ASR reconciliation, a combined
 V2 episode or production integration. Never commit, push, publish experimental subtitles beside
 media, or start library migration automatically.
@@ -331,3 +333,46 @@ See [the Phase 2.1 comparison and commands](docs/phase21-reviewed-evaluation.md)
 [reference registration and declaration checklist](docs/reviewed-reference-registration.md) and
 [reference-backed disagreement analysis](docs/reference-oracle-analysis.md). Stop for review without
 GPU inference, holdout access, production changes, historical artifact overwrites, commits or pushes.
+
+## Phase 3.0 — Dialogue reconstruction and translation preparation
+
+Use the explicitly frozen Phase 2.1 translation inventory and reviewed English selection. Prepare
+Bulgarian review for Groundhog Day 02, Severance 01/02, The Hateful Eight 03 and World War Z 03.
+Reviewed English is a deliberate translation-only source; ASR reconstruction and alignment remain
+reference-independent and unchanged.
+Preserve the original English/Bulgarian references and prior interfaces. A separate local editor
+provides original sample audio playback, read-only reviewed English, editable Bulgarian text and
+times, add/delete controls, neighboring dialogue and uncertain temporal many-to-many links that
+are recalculated after edits. Downloads are separate parent-bound corrections; no automatic
+translation, text correction or quality promotion occurs. Expose the Groundhog Day 02 wording dispute.
+
+Implement an experimental shared representation that separates recognition evidence, owned
+translation units and deferred final subtitle cues. Reconstruct reviewed English first, then
+demonstrate compatibility with saved Whisper, Parakeet and Qwen evidence. Keep exact canonical
+text, punctuation, repetitions, names, character/token/segment provenance and explicit context
+ownership. Sentence punctuation, adjacent incomplete clauses, explicit speaker evidence and
+bounded length are deterministic grouping hints. Only genuine mapped native timing can support
+acoustic pause decisions; subtitle times, Whisper adjusted segments and Qwen chunk windows remain
+coarse evidence with no invented word timing or speaker identity.
+
+Prepare six conditions across five scenes: EuroLLM NF4 segments/sentences/blocks/context, plus
+NLLB 600M sentences and TranslateGemma 4B BF16 sentences. This isolates grouping within one model
+and model effects on identical frozen sentence inputs, without claiming every strategy generalizes
+to every model. Reuse cached assets and saved working image identities; do not download or load
+models during preparation. Future jobs run sequentially with existing offline/resource guards.
+
+Export dedicated English-only transcript/unit inputs with exact hashes, character-span ownership
+and Python-owned IDs. The optional frozen-unit runner consumes these bytes without regrouping.
+EuroLLM plain current-unit output is an explicit experimental opt-in; preserve historical JSON
+context prompts and all historical defaults. Bulgarian references, reviews, inventories and reports
+remain outside future inference mounts, prompts, glossaries and model selection logic.
+
+Plan chrF++/corpus BLEU as supplementary lexical evidence and a human rubric for semantics,
+omissions, additions, names/terminology, negation/relationships, natural Bulgarian, idioms and
+continuity. Keep semantic translation quality separate from cue timing and readability. Do not
+optimize candidates to imitate one reference wording. See [the Phase 3.0 report](docs/phase3-dialogue-translation.md),
+[bilingual review](docs/bilingual-reference-review.md), [dialogue representation](docs/dialogue-reconstruction.md)
+and [translation matrix](docs/phase3-translation-matrix.md).
+
+Stop for review before executing translation inference. No automatic ASR reconciliation, shared
+alignment lattice, holdout access, production changes, reference/history overwrites, commits or pushes.

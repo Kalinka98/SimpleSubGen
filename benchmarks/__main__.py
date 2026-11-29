@@ -95,6 +95,22 @@ def parser() -> argparse.ArgumentParser:
     disagreements.add_argument("--alignment-report", required=True, type=Path)
     disagreements.add_argument("--selection", required=True, type=Path)
     disagreements.add_argument("--output-root", required=True, type=Path)
+    bilingual = commands.add_parser("bilingual-review", help="Prepare local English/Bulgarian reference review")
+    bilingual.add_argument("--inventory", required=True, type=Path)
+    bilingual.add_argument("--selection", required=True, type=Path)
+    bilingual.add_argument("--output-root", required=True, type=Path)
+    preparation = commands.add_parser("translation-prepare", help="Prepare frozen English-only translation experiments without inference")
+    preparation.add_argument("--inventory", required=True, type=Path)
+    preparation.add_argument("--selection", required=True, type=Path)
+    preparation.add_argument("--output-root", required=True, type=Path)
+    dialogue = commands.add_parser("dialogue-reconstruct", help="CPU-only reconstruction of one explicit source artifact")
+    dialogue.add_argument("--source", required=True, type=Path)
+    dialogue.add_argument("--strategy", choices=["segments", "sentences", "blocks", "context"], default="sentences")
+    dialogue.add_argument("--max-chars", type=int, default=1200)
+    dialogue.add_argument("--max-seconds", type=float, default=45.0)
+    dialogue.add_argument("--gap-seconds", type=float, default=1.5)
+    dialogue.add_argument("--context-units", type=int, default=1)
+    dialogue.add_argument("--output-root", required=True, type=Path)
     reference = commands.add_parser("benchmark-evaluate", help="Evaluator-only dataset scoring")
     reference.add_argument("--mode", required=True,
                            choices=["asr-only", "translation-only", "end-to-end"])
@@ -226,6 +242,28 @@ def main(argv: list[str] | None = None) -> int:
             output = analyze_disagreements(args.alignment_report, args.selection, args.output_root)
             print(f"Reference-backed disagreement analysis: {output}")
             return int(read_json(output / "report.json").get("status") != "complete")
+        if args.command == "bilingual-review":
+            from .bilingual_review import create_bilingual_review
+
+            output = create_bilingual_review(args.inventory, args.selection, args.output_root)
+            print(f"Bilingual review: {output}")
+            return 0
+        if args.command == "translation-prepare":
+            from .translation_preparation import prepare_translation
+
+            output = prepare_translation(args.inventory, args.selection, args.output_root)
+            print(f"Translation preparation: {output}")
+            return 0
+        if args.command == "dialogue-reconstruct":
+            from .dialogue_reports import reconstruct_source
+
+            output = reconstruct_source(
+                args.source, args.output_root, args.strategy, max_chars=args.max_chars,
+                max_seconds=args.max_seconds, gap_seconds=args.gap_seconds,
+                context_units=args.context_units,
+            )
+            print(f"Dialogue reconstruction: {output}")
+            return 0
         if args.command.startswith("experiment-"):
             from .experiment_cli import dispatch
 

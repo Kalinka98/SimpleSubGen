@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from .artifacts import read_json, write_json, write_text
+from .artifacts import read_json, sha256_file, write_json, write_text
 from .runner import run_experiment
 
 
@@ -32,6 +32,12 @@ def add_commands(commands) -> None:
         command.add_argument("--min-free-vram-mib", type=int, default=2048)
         if task == "translate":
             command.add_argument("--transcript", required=True, type=Path)
+            command.add_argument("--frozen-units", type=Path,
+                                 help="Explicit English-only reconstruction artifact; never regroup it")
+            command.add_argument("--frozen-units-sha256",
+                                 help="Expected frozen artifact hash from the reviewed preparation plan")
+            command.add_argument("--context-output", choices=["json", "plain"], default="json",
+                                 help="Opt-in plain current-unit output; Python retains IDs")
             command.add_argument("--targets", default="en,bg")
             command.add_argument(
                 "--strategy",
@@ -158,6 +164,16 @@ def dispatch(args) -> int:
         from .units import validate_strategy
 
         validate_strategy(args.backend, args.strategy)
+        if args.context_output == "plain" and (args.backend != "eurollm" or args.strategy != "context"):
+            raise ValueError("Plain context output requires the EuroLLM context strategy")
+        # Preserve historical request defaults unless these new options are explicit.
+        if args.context_output == "json":
+            spec.pop("context_output", None)
+        if args.frozen_units is None:
+            spec.pop("frozen_units", None)
+            spec.pop("frozen_units_sha256", None)
+            if args.frozen_units_sha256:
+                raise ValueError("An expected frozen-unit hash requires --frozen-units")
         if args.protected_terms:
             spec["protected_terms"] = json.loads(args.protected_terms)
             if not isinstance(spec["protected_terms"], dict):
@@ -184,6 +200,11 @@ def dispatch(args) -> int:
         ):
             raise ValueError("Invalid translation bounds or decoding settings")
         source = args.transcript
+        if args.frozen_units is not None:
+            from .frozen_translation import read_frozen_units
+
+            spec["frozen_units_sha256"] = args.frozen_units_sha256 or sha256_file(args.frozen_units)
+            read_frozen_units(args.frozen_units, source, spec)
     else:
         from core.languages import get_language
 

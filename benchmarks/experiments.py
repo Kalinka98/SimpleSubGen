@@ -103,7 +103,8 @@ def _read_source(path: Path, *, candidate: bool = False) -> dict:
 def _translate(source: Path, spec: dict, manifest: dict, directory: Path, factory) -> None:
     transcript = _read_source(source)
     source_segments = transcript["segments"]
-    if not source_segments:
+    frozen_path = Path(spec["frozen_units"]) if spec.get("frozen_units") else None
+    if not source_segments and frozen_path is None:
         # These are decoded chunk coverage intervals, not acoustic segment timestamps.
         chunks = (transcript.get("raw") or {}).get("chunks", [])
         if not chunks:
@@ -120,23 +121,40 @@ def _translate(source: Path, spec: dict, manifest: dict, directory: Path, factor
         ]
         manifest["source_unit_note"] = "Raw ASR chunk coverage only; no acoustic timing inferred"
     validate_strategy(spec["backend"], spec["strategy"])
-    units = build_units(
-        source_segments,
-        spec["strategy"],
-        max_chars=spec["max_chars"],
-        max_seconds=spec["block_seconds"],
-        gap_seconds=spec["gap_seconds"],
-        context_units=spec["context_units"],
-    )
-    write_json(
-        directory / "units.json",
-        {
-            "schema_version": 1,
-            "kind": "translation_units",
-            "source_transcript_sha256": manifest["input"]["sha256"],
-            "units": units,
-        },
-    )
+    if spec.get("context_output", "json") not in {"plain", "json"}:
+        raise ValueError("Unknown context output contract")
+    if spec.get("context_output") == "plain" and (spec["backend"] != "eurollm" or spec["strategy"] != "context"):
+        raise ValueError("Plain context output requires the EuroLLM context strategy")
+    if frozen_path is not None:
+        from .frozen_translation import read_frozen_units
+
+        units = read_frozen_units(frozen_path, source, spec)
+        shutil.copyfile(frozen_path, directory / "units.json")
+        if sha256_file(directory / "units.json") != spec["frozen_units_sha256"]:
+            raise ValueError("Frozen translation units changed during input copying")
+        manifest["frozen_translation_units"] = {
+            "path": str(frozen_path), "sha256": spec["frozen_units_sha256"],
+            "copied_artifact": "units.json", "regrouped": False,
+            "identity_owner": "Python; model output supplies translation text only when context_output=plain",
+        }
+    else:
+        units = build_units(
+            source_segments,
+            spec["strategy"],
+            max_chars=spec["max_chars"],
+            max_seconds=spec["block_seconds"],
+            gap_seconds=spec["gap_seconds"],
+            context_units=spec["context_units"],
+        )
+        write_json(
+            directory / "units.json",
+            {
+                "schema_version": 1,
+                "kind": "translation_units",
+                "source_transcript_sha256": manifest["input"]["sha256"],
+                "units": units,
+            },
+        )
     shutil.copyfile(source, directory / "source-transcript.json")
     manifest["artifacts"].update(translation_input="source-transcript.json", units="units.json")
     source_language = transcript["language"]
@@ -180,6 +198,12 @@ def _translate(source: Path, spec: dict, manifest: dict, directory: Path, factor
                         "generation": None,
                         "error": None,
                     }
+                    if frozen_path is not None:
+                        row["source_ownership"] = {
+                            key: unit[key] for key in (
+                                "owned_char_span", "source_spans", "recognition_unit_ids", "timing",
+                            ) if key in unit
+                        }
                     actual = dict(unit)
                     language = source_language
                     try:
@@ -237,7 +261,7 @@ def _translate(source: Path, spec: dict, manifest: dict, directory: Path, factor
                             row.update(result)
                             row["text"] = (
                                 parse_context_output(row["raw_output"], actual)
-                                if (spec["strategy"] == "context")
+                                if (spec["strategy"] == "context" and spec.get("context_output", "json") == "json")
                                 else row["raw_output"]
                             )
                         row["screening"] = screen_output(
