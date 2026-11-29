@@ -513,3 +513,44 @@ See [Phase 3.4 results, identities and CPU commands](docs/phase34-bounded-evalua
 All 621 ordinary tests pass on Python 3.12 and Python 3.14. Stop for review before additional GPU
 inference, terminology-conditioned translation, automatic corrections or production integration.
 No holdout access, downloads, historical overwrites, commits or pushes.
+
+## Phase 4.0 — Subtitle reconstruction foundation
+
+Adopt EuroLLM 9B NF4 bounded groups as the provisional primary English-to-Bulgarian
+configuration for the supervised development pilot. Production approval is not granted.
+
+Implement a small saved-artifact reconstruction path with lossless target/source phrase
+ledgers, exact target character ownership, explicit many-to-many correspondence, typed
+source timing and separate reversible display formatting. Unique written number/name-like
+anchors propose relationships; repeated, crossing, unmatched and anchor-poor evidence remains
+unresolved. Punctuation/count agreement does not establish semantics. No reference-based
+alignment, generated correction, fabricated word timestamp or proportional timing is used.
+
+Validate timing against exact original source records and optional audio/clip lineage. Negative,
+out-of-clip, inconsistent, overlapping and nonmonotonic evidence cannot supply draft cue times.
+Retain raw bounds and explicit reasons; source navigation envelopes are separate from display
+intervals. Configurable two-line/42-character/17-CPS/20-CPS diagnostics retain complete content.
+One-/seven-second duration and 80-ms gap policies remain provisional diagnostics without retiming.
+
+The three saved EuroLLM runs for Groundhog Day 02, Severance 01 and The Hateful Eight 03 produce
+134 inspectable phrase drafts across seven groups, preserving all 2,645 target characters.
+All 134 display times remain unresolved: no decisive cross-script written anchors were found.
+Line diagnostics report one overflow without removing content; CPS is unavailable. This is
+content/inspection readiness, not timing readiness or publishable subtitles.
+
+A separate source-only terminology prototype covers all five frozen English development
+transcripts: 134 records, 133 distinct uncertain candidate keys and 461 exact occurrences.
+It includes English context and generic selection evidence, with no preferred target forms,
+reference-derived glossary, prompt changes or connection to reconstruction.
+
+The scoped local inventory found no dedicated multilingual embedding/alignment checkpoint in
+inspected caches. Propose a separately authorized pinned representation/word-alignment experiment
+with frozen English/system-output inputs and controlled mismatches, followed by independent
+source timing/readability validation. No new model is downloaded, loaded or executed here.
+
+All 677 ordinary tests pass on Python 3.12 and Python 3.14; all 698 protected historical files
+retain their hashes. See [Phase 4.0 artifacts, commands and validation](docs/phase40-subtitle-reconstruction.md) and
+[local alignment feasibility](docs/local-alignment-feasibility.md). Stop for review before GPU
+inference, model downloads, terminology-conditioned translation, automatic correction, production
+integration or media-side subtitle publication. No holdout access, historical overwrites, commits
+or pushes.

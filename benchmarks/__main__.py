@@ -150,6 +150,22 @@ def parser() -> argparse.ArgumentParser:
     matrix_comparison.add_argument("--parent-report", required=True, type=Path)
     matrix_comparison.add_argument("--child-report", required=True, type=Path)
     matrix_comparison.add_argument("--output-root", required=True, type=Path)
+    subtitle_pilot = commands.add_parser("subtitle-reconstruct-pilot", help="CPU-only draft cues from three explicitly bound saved EuroLLM outputs")
+    subtitle_pilot.add_argument("--plan", required=True, type=Path)
+    subtitle_pilot.add_argument("--state", required=True, type=Path)
+    subtitle_pilot.add_argument("--output-root", required=True, type=Path)
+    subtitle_pilot.add_argument("--sample-id", action="append",
+                                choices=["groundhog-day-02", "severance-01", "the-hateful-eight-03"])
+    subtitle_pilot.add_argument("--max-lines", type=int)
+    subtitle_pilot.add_argument("--max-line-chars", type=int)
+    subtitle_pilot.add_argument("--preferred-cps", type=float)
+    subtitle_pilot.add_argument("--warning-cps", type=float)
+    subtitle_pilot.add_argument("--min-duration-seconds", type=float)
+    subtitle_pilot.add_argument("--max-duration-seconds", type=float)
+    subtitle_pilot.add_argument("--min-gap-seconds", type=float)
+    terminology = commands.add_parser("source-terminology-prepare", help="Source-only English occurrence ledger; no target glossary or inference")
+    terminology.add_argument("--plan", required=True, type=Path)
+    terminology.add_argument("--output-root", required=True, type=Path)
     refinement = commands.add_parser("translation-refinement-prepare", help="Prepare twenty source-only translation jobs without inference")
     refinement.add_argument("--plan", required=True, type=Path, help="Exact original thirty-job preparation")
     refinement.add_argument("--output-root", required=True, type=Path)
@@ -370,6 +386,25 @@ def main(argv: list[str] | None = None) -> int:
 
             output = compare_translation_matrices(args.parent_report, args.child_report, args.output_root)
             print(f"Translation matrix comparison: {output}")
+            return 0
+        if args.command == "subtitle-reconstruct-pilot":
+            from .subtitle_pilot import create_reconstruction_pilot
+
+            configuration = {key: getattr(args, key) for key in (
+                "max_lines", "max_line_chars", "preferred_cps", "warning_cps",
+                "min_duration_seconds", "max_duration_seconds", "min_gap_seconds",
+            ) if getattr(args, key) is not None}
+            output = create_reconstruction_pilot(
+                args.plan, args.state, args.output_root, sample_ids=args.sample_id,
+                formatting_configuration=configuration,
+            )
+            print(f"Draft subtitle reconstruction: {output}")
+            return 0
+        if args.command == "source-terminology-prepare":
+            from .source_terminology import prepare_source_terminology
+
+            output = prepare_source_terminology(args.plan, args.output_root)
+            print(f"Source-only terminology ledger: {output}")
             return 0
         if args.command == "translation-refinement-prepare":
             from .translation_refinement import prepare_refinement
