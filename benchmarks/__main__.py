@@ -144,6 +144,12 @@ def parser() -> argparse.ArgumentParser:
     cohort_evaluation.add_argument("--cohort", required=True, type=Path)
     cohort_evaluation.add_argument("--output-root", required=True, type=Path)
     cohort_evaluation.add_argument("--semantic-assessment", type=Path)
+    cohort_evaluation.add_argument("--parent-plan", type=Path,
+                                   help="Explicit original preparation for a validated refinement child")
+    matrix_comparison = commands.add_parser("translation-matrix-compare", help="Compare completed parent/child translation matrices without inference")
+    matrix_comparison.add_argument("--parent-report", required=True, type=Path)
+    matrix_comparison.add_argument("--child-report", required=True, type=Path)
+    matrix_comparison.add_argument("--output-root", required=True, type=Path)
     refinement = commands.add_parser("translation-refinement-prepare", help="Prepare twenty source-only translation jobs without inference")
     refinement.add_argument("--plan", required=True, type=Path, help="Exact original thirty-job preparation")
     refinement.add_argument("--output-root", required=True, type=Path)
@@ -355,8 +361,15 @@ def main(argv: list[str] | None = None) -> int:
             output = evaluate_translation_cohorts(
                 args.plan, args.state, args.cohort, args.output_root,
                 semantic_assessment_path=args.semantic_assessment,
+                **({"parent_plan_path": args.parent_plan} if args.parent_plan is not None else {}),
             )
             print(f"Translation cohort evaluation: {output}")
+            return 0
+        if args.command == "translation-matrix-compare":
+            from .translation_comparison import compare_translation_matrices
+
+            output = compare_translation_matrices(args.parent_report, args.child_report, args.output_root)
+            print(f"Translation matrix comparison: {output}")
             return 0
         if args.command == "translation-refinement-prepare":
             from .translation_refinement import prepare_refinement

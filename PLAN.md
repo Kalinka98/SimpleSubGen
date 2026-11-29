@@ -476,3 +476,40 @@ before new GPU inference, holdout access, production changes, downloads, commits
 See [Phase 3.3 results and commands](docs/phase33-translation-refinement.md) and the separate
 [source-only terminology proposal](docs/translation-terminology-proposal.md). Terminology
 enforcement remains a future experimental condition, with no hardcoded scene corrections.
+
+## Phase 3.4 — Bounded translation evaluation and architectural decision
+
+Completed CPU-only evaluation of the existing twenty-job refinement, explicitly inheriting the
+original Bulgarian cohort through its exact parent preparation. Validate unchanged English bytes,
+reviewed source identity, audio/media lineage, complete child ownership and actual run/configuration/
+model identities. Original reference paths/hashes and historical exact-plan evaluator behavior remain
+unchanged; no reference text is copied into child inputs or inference.
+
+The combined fifty-job comparison contains 100 paired scene evaluations, twenty native corpus
+chrF++/BLEU summaries and all 862 owned outputs. Preserve per-run translation/loading/fingerprinting
+and recorded wall times, native token/EOS/cap telemetry, observed precision, sampled application/device
+resources and separate legacy/expanded screening. All outputs have EOS and no caps, which does not
+establish semantic correctness. Complete launch wall time outside recorded worker scope is unavailable.
+
+All thirty-three bounded outputs were reviewed against owned English under anonymous labels before
+identity unblinding. Frozen judgments are separately bound to exact job/run/unit hashes. A sixteen-case
+source-only follow-up compares earlier failures using exact source spans. No automatic corrections,
+winner selection or reference-derived terminology are introduced. Both Bulgarian cohorts remain
+unverified, including the explicitly AI-assisted cohort.
+
+Recommend EuroLLM NF4 bounded groups as the initial primary candidate for a supervised English-to-
+Bulgarian pilot. Selective TranslateGemma comparison remains a future review experiment, with no
+automatic fallback or selection. NLLB bounded omissions prevent choosing it for the quality-first
+path despite high assigned-source throughput. A focused source-only terminology experiment is needed
+before unattended use; relationship, idiom and omission errors require separate assessment.
+
+Prepare a lossless many-to-many subtitle reconstruction design with typed timing uncertainty,
+target-order preservation and independent semantic/timing/readability gates. Group timing envelopes
+must not become published cues. No reconstruction or production integration is implemented here.
+
+See [Phase 3.4 results, identities and CPU commands](docs/phase34-bounded-evaluation.md),
+[the provisional architecture](docs/translation-architecture-recommendation.md) and
+[subtitle reconstruction design](docs/subtitle-reconstruction-proposal.md).
+All 621 ordinary tests pass on Python 3.12 and Python 3.14. Stop for review before additional GPU
+inference, terminology-conditioned translation, automatic corrections or production integration.
+No holdout access, downloads, historical overwrites, commits or pushes.

@@ -46,7 +46,7 @@ def _corpus_metrics(pairs: list[tuple[str, str]]) -> dict:
 
 def evaluate_translation_cohorts(
     plan_path: Path, state_path: Path, cohort_path: Path, output_root: Path,
-    *, semantic_assessment_path: Path | None = None,
+    *, semantic_assessment_path: Path | None = None, parent_plan_path: Path | None = None,
 ) -> Path:
     """Evaluate only successful explicit state bindings; pending jobs stay pending."""
     from .ai_assisted_references import read_ai_assisted_cohort
@@ -56,10 +56,15 @@ def evaluate_translation_cohorts(
     )
     plan, state = read_json(plan_path), read_json(state_path)
     cohort = read_ai_assisted_cohort(cohort_path)
+    child_binding = None
+    if parent_plan_path is not None:
+        from .child_translation_evaluation import bind_child_reference_cohort
+
+        child_binding = bind_child_reference_cohort(plan_path, parent_plan_path, cohort_path, cohort)
     if (
         state.get("kind") != "translation_execution_state"
         or not _matches(state["plan"], plan_path)
-        or not _matches(cohort["plan"], plan_path)
+        or (child_binding is None and not _matches(cohort["plan"], plan_path))
     ):
         raise ValueError("Execution state and reference cohort must bind the exact immutable preparation")
     by_id = {job["job_id"]: job for job in plan["jobs"]}
@@ -69,6 +74,8 @@ def evaluate_translation_cohorts(
     if len(refs) != len(cohort["references"]) or set(refs) != {s["sample_id"] for s in plan["scenes"]}:
         raise ValueError("Reference cohort must cover the exact prepared development scenes")
     protected = [plan_path.parent, cohort_path.parent]
+    if child_binding is not None:
+        protected.append(Path(child_binding["parent_preparation"]["path"]).parent)
     for row in cohort["references"]:
         protected.extend(Path(row[key]["path"]).parent for key in ("original_reference", "english_source"))
     output_root = output_root.resolve()
@@ -86,11 +93,22 @@ def evaluate_translation_cohorts(
         run = Path(binding["run_path"])
         prepared = bind_prepared_translation(plan_path, job["job_id"], run)
         reference_row = refs[job["sample_id"]]
+        if child_binding is not None:
+            inherited = next(row for row in child_binding["scenes"] if row["sample_id"] == job["sample_id"])
+            if (not _matches(inherited["child_transcript"], Path(prepared["transcript"]["path"]))
+                    or prepared["english_lineage"] != inherited["english_lineage"]
+                    or not _matches(inherited["child_frozen_units"][job["strategy"]],
+                                    Path(prepared["frozen_units"]["path"]))):
+                raise ValueError("Candidate differs from the explicit child English/lineage/unit binding")
         for key in ("transcript", "english_source"):
             identity = prepared["transcript"] if key == "transcript" else prepared["english_lineage"]["reviewed_english_source"]
+            if child_binding is not None and key == "transcript":
+                # Exact bytes were checked against the explicit parent's distinct
+                # manifest-bound path; no general same-hash path alias is accepted.
+                continue
             if not _matches(reference_row[key], Path(identity["path"])) or reference_row[key]["sha256"] != identity["sha256"]:
                 raise ValueError("Reference cohort identifies a different frozen English source")
-        if not _matches(reference_row["frozen_units"][job["strategy"]], Path(prepared["frozen_units"]["path"])):
+        if child_binding is None and not _matches(reference_row["frozen_units"][job["strategy"]], Path(prepared["frozen_units"]["path"])):
             raise ValueError("Reference cohort identifies different frozen translation units")
         candidate_path = Path(prepared["candidate"]["path"])
         candidate_text, _ = _candidate_text(read_json(candidate_path))
@@ -149,6 +167,8 @@ def evaluate_translation_cohorts(
         "implementation_sha256": sha256_file(Path(__file__)),
         "reference_limitations": {row["sample_id"]: row.get("limitations", []) for row in cohort["references"]},
     }
+    if child_binding is not None:
+        report["child_reference_binding"] = child_binding
     write_json(destination / "report.json", report)
     write_text(destination / "report.md", render_cohort_report(report))
     write_json(destination / "manifest.json", {
