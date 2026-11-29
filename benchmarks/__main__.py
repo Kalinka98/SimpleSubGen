@@ -79,6 +79,22 @@ def parser() -> argparse.ArgumentParser:
     alignment.add_argument("--inputs", required=True, type=Path)
     alignment.add_argument("--output-root", required=True, type=Path)
     alignment.add_argument("--sample-id", action="append", help="Explicit development sample; repeat to select several")
+    reviewed_registration = commands.add_parser("asr-register-reviewed", help="Register separate human-reviewed reference revisions")
+    reviewed_registration.add_argument("--plan", required=True, type=Path)
+    reviewed_registration.add_argument("--selection", required=True, type=Path)
+    reviewed_registration.add_argument("--corrections-root", required=True, type=Path)
+    reviewed_registration.add_argument("--output-root", required=True, type=Path)
+    reviewed = commands.add_parser("asr-reviewed-evaluate", help="CPU-only revised-reference evaluation and retrospective scene oracle")
+    reviewed.add_argument("--plan", required=True, type=Path)
+    reviewed.add_argument("--state", required=True, type=Path)
+    reviewed.add_argument("--selection", required=True, type=Path)
+    reviewed.add_argument("--embedded-report", required=True, type=Path)
+    reviewed.add_argument("--methodology-report", required=True, type=Path)
+    reviewed.add_argument("--output-root", required=True, type=Path)
+    disagreements = commands.add_parser("asr-reference-disagreements", help="Evaluation-only reference annotation of frozen correspondence")
+    disagreements.add_argument("--alignment-report", required=True, type=Path)
+    disagreements.add_argument("--selection", required=True, type=Path)
+    disagreements.add_argument("--output-root", required=True, type=Path)
     reference = commands.add_parser("benchmark-evaluate", help="Evaluator-only dataset scoring")
     reference.add_argument("--mode", required=True,
                            choices=["asr-only", "translation-only", "end-to-end"])
@@ -192,6 +208,24 @@ def main(argv: list[str] | None = None) -> int:
             output = analyze_inputs(args.inputs, args.output_root, args.sample_id)
             print(f"Cross-model analysis: {output}")
             return int(any(scene["status"] != "complete" for scene in read_json(output / "report.json")["samples"]))
+        if args.command == "asr-register-reviewed":
+            from .reviewed_references import register_references
+
+            output = register_references(args.plan, args.selection, args.corrections_root, args.output_root)
+            print(f"Registered reviewed references: {output}")
+            return int(read_json(output).get("status") != "complete")
+        if args.command == "asr-reviewed-evaluate":
+            from .reviewed_evaluation import evaluate_reviewed
+
+            output = evaluate_reviewed(args.plan, args.state, args.selection, args.embedded_report, args.methodology_report, args.output_root)
+            print(f"Reviewed-reference evaluation: {output}")
+            return int(any(cell["status"] != "complete" for cell in read_json(output / "report.json")["cells"]))
+        if args.command == "asr-reference-disagreements":
+            from .reference_disagreements import analyze_disagreements
+
+            output = analyze_disagreements(args.alignment_report, args.selection, args.output_root)
+            print(f"Reference-backed disagreement analysis: {output}")
+            return int(read_json(output / "report.json").get("status") != "complete")
         if args.command.startswith("experiment-"):
             from .experiment_cli import dispatch
 

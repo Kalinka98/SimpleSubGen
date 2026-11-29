@@ -14,9 +14,11 @@ Phase 0 is complete and reviewed, including offline GPU inference and the comple
 Initial Phase 1 model feasibility and the Groundhog Day 02 overlap experiment are complete;
 reference-backed generalization and final model selection remain open. The development matrix
 now contains 60 completed conditions. Versioned CPU-only evaluation and three-scene error analysis
-are complete and reviewed. The current Phase 2 authorization adds reference-independent hypothesis
-correspondence and conflict indexing; **stop before automatic hypothesis selection, LLM correction
-or production integration, without new GPU inference.** Reserve Black Mirror and Rick
+are complete and reviewed. Phase 2 reference-independent hypothesis correspondence and conflict
+indexing are complete and reviewed. The current Phase 2.1 authorization registers the operator's
+reviewed references and evaluates frozen candidates and alignments on CPU, including retrospective
+oracles. **Stop before automatic hypothesis selection, LLM correction or production integration,
+without new GPU inference.** Reserve Black Mirror and Rick
 and Morty as independent holdout titles. Stop before full independent-ASR reconciliation, a combined
 V2 episode or production integration. Never commit, push, publish experimental subtitles beside
 media, or start library migration automatically.
@@ -296,3 +298,36 @@ No GPU inference, original media/reference changes, production behavior changes,
 See [the Phase 2 report and commands](docs/cross-model-alignment.md),
 [the evidence schema](docs/cross-model-evidence.md) and
 [the bounded correspondence algorithm](docs/cross-model-algorithm.md). Stop for review.
+
+## Phase 2.1 — Reviewed references and retrospective oracle analysis
+
+The Phase 2 reference-access prohibition above applied to alignment development. Its frozen
+parameters, hypotheses and pairwise paths remain unchanged. The separate Phase 2.1 evaluation
+process may read the eleven operator correction exports, register new immutable reference revisions
+and compare those references with the existing sixty candidates and finalized Phase 2 evidence.
+It must never feed corrected references back into inference, reconstruction or alignment.
+
+Validate exact parent hashes and preserve every supplied export byte-for-byte. Separate derived
+corrections remove only the twenty-four whitespace-only cue records, journaling each removal.
+Preserve every nonempty text, timestamp and relative cue order. Use human-reviewed subtitle quality
+until complete verbatim coverage is explicitly confirmed. Keep Groundhog Day 02's existing verified
+revision and disputed wording unchanged. Groundhog Day 01/03 retain music annotations and unresolved
+singing coverage; whole-scene exclusions are diagnostic only, with no candidate interval trimming.
+
+Create a new evaluation selection and binding independently of the original inference plan/state.
+Copy original and dialogue-normalized metrics and historical runtime/resource evidence exactly;
+score new references separately with legacy lexical normalization. Report raw/normalized WER/CER,
+S/D/I and weighted metrics by reference tier, exact identities and singing sensitivity. Evaluate
+frozen pairwise disagreements conservatively, treating Parakeet variants as one correlated family.
+Never force ambiguous pairwise paths into common regions.
+
+Report reference-dependent retrospective fixed-condition and whole-scene candidate oracles. A span
+oracle requires a defensible nonoverlapping correspondence partition; otherwise retain an explicit
+unavailable result. Export identities only, without new words or reference-derived transcript text.
+Prepare English/Bulgarian translation reference inventory and manual review requirements without
+running translation or exposing Bulgarian references to future inference inputs.
+
+See [the Phase 2.1 comparison and commands](docs/phase21-reviewed-evaluation.md),
+[reference registration and declaration checklist](docs/reviewed-reference-registration.md) and
+[reference-backed disagreement analysis](docs/reference-oracle-analysis.md). Stop for review without
+GPU inference, holdout access, production changes, historical artifact overwrites, commits or pushes.
