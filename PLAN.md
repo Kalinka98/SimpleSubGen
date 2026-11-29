@@ -18,11 +18,12 @@ are complete and reviewed. Phase 2 reference-independent hypothesis corresponden
 indexing are complete and reviewed. Phase 2.1 reviewed-reference evaluation and retrospective
 oracles are complete and approved. Phase 3.0 dialogue reconstruction and translation preparation
 are reviewed and approved in principle. Phase 3.1 adds evaluation compatibility, local runtime
-preflight and exactly three Severance 01 sentence smoke jobs. The subsequent Bulgarian reference
-integration registers a separately labeled AI-assisted cohort and permits CPU-only paired lexical
-evaluation of those existing candidates with source-based qualitative assessment. **Stop before the remaining twenty-seven
-jobs, automatic hypothesis selection, LLM
-correction or production integration.** Defer the
+preflight and exactly three Severance 01 sentence smoke jobs. Bulgarian reference integration
+registers a separately labeled AI-assisted cohort. The original thirty translation jobs have now
+completed, with 150 exported inference artifacts and 695 owned outputs checked. Phase 3.3 completes
+paired lexical evaluation, source-based semantic error analysis, bounded grouping and expanded
+screening, and prepares a separate twenty-job refinement matrix. **Stop before new GPU inference,
+automatic hypothesis selection, LLM correction or production integration.** Defer the
 shared alignment lattice and multi-model selection until after translation and subtitle reconstruction
 experiments. Reserve Black Mirror and Rick
 and Morty as independent holdout titles. Stop before full independent-ASR reconciliation, a combined
@@ -438,3 +439,40 @@ two deleted, 111 surviving); six lexical comparisons for the three existing cand
 24 source-based qualitative unit assessments; all eighty-four preserved input/history
 artifacts unchanged. Both reference cohorts remain unverified. The other twenty-seven
 translation jobs were not executed, and frozen English inputs remain unchanged.
+
+## Phase 3.3 — Translation quality refinement
+
+Complete paired lexical evaluation of the thirty completed translation jobs using the exact
+execution state and registered Bulgarian cohort. Keep original embedded and AI-assisted scores
+separate from semantic assessment. Source-only, model-visible AI review records exact candidate,
+run, configuration, source-unit and ownership evidence; selected coverage does not imply an
+exhaustive semantic error rate. Execution success and EOS do not establish translation accuracy.
+
+Add opt-in `bounded-dialogue-v1` grouping with a flexible 350-character target, preferred
+250-character minimum and 500-character maximum. Preserve complete sentences, continuations,
+short exchanges and exact canonical ownership, punctuation, repetitions and timing provenance.
+Retain indivisible overruns with review evidence. Preserve all four historical strategies and
+exports; infer neither speakers nor word timestamps.
+
+Add separate versioned CPU screening for instruction echoes, commentary, unexpected source-language
+retention, short-input expansion, cross-unit duplicates, possible context contamination and
+source-term variation. Preserve raw outputs and legacy signals. Flags neither repair text nor
+establish correct terminology. Test saved failures without inference.
+
+Prepare four conditions on the same five development scenes: NLLB independent segments,
+NLLB bounded groups, TranslateGemma BF16 bounded groups and EuroLLM NF4 bounded groups. All
+three bounded conditions share one exact frozen unit file per scene. The independent-segment
+condition is V1-like; document source, truncation and explicit/default decoding differences.
+Reuse pinned local assets, isolated mounts and existing resource guards. Exclude the failed
+plain-context prompt and reference-derived terminology from the new matrix.
+
+Completed: thirty candidates and sixty paired lexical evaluations; 271 selected outputs
+inspected across all thirty jobs with 28 semantic findings; all 695 outputs screened; twenty
+new jobs prepared, initialized and previewed with zero execution. Eleven shared bounded groups
+contain 253–480 characters; the matrix proposes 167 outputs including the 134 segment controls.
+All 601 ordinary tests pass on Python 3.12 and 3.14. Preserve historical artifacts and stop
+before new GPU inference, holdout access, production changes, downloads, commits or pushes.
+
+See [Phase 3.3 results and commands](docs/phase33-translation-refinement.md) and the separate
+[source-only terminology proposal](docs/translation-terminology-proposal.md). Terminology
+enforcement remains a future experimental condition, with no hardcoded scene corrections.

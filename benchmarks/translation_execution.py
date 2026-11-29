@@ -19,7 +19,7 @@ from uuid import uuid4
 
 from .artifacts import file_identity, read_json, sha256_file, utc_now, write_json, write_text
 from .frozen_translation import read_frozen_units
-from .translation_preparation import _command
+from .translation_preparation import PARAMETERS, _command
 
 
 def _directory(root: Path, prefix: str) -> Path:
@@ -67,15 +67,18 @@ def _prepared_job(plan: dict, job: dict) -> tuple[list[str], list[dict]]:
     command = job["future_command_argv"]
     if command != _command(job, model, Path(job["output_root"])):
         raise ValueError("Prepared command differs from its source-only offline recipe")
+    parameters = job.get("parameters", PARAMETERS)
     spec = {
         "strategy": job["strategy"],
         "route": job["route"],
         "frozen_units_sha256": job["frozen_units"]["sha256"],
-        "max_chars": 1200,
-        "block_seconds": 45.0,
-        "gap_seconds": 1.5,
-        "context_units": 1,
+        "max_chars": parameters["max_chars"],
+        "block_seconds": parameters["max_seconds"],
+        "gap_seconds": parameters["gap_seconds"],
+        "context_units": parameters["context_units"],
     }
+    if job["strategy"] == "bounded":
+        spec.update(min_chars=parameters["min_chars"], target_chars=parameters["target_chars"])
     units = read_frozen_units(frozen, transcript, spec)
     source = read_json(transcript)
     scenes = [scene for scene in plan["scenes"] if scene.get("sample_id") == job["sample_id"]]
@@ -153,6 +156,7 @@ def bind_run(plan: dict, job: dict, run: Path, units: list[dict]) -> dict:
     request = read_json(run / "request.json")
     translated = read_json(run / "translation.bg.json")
     spec = request.get("experiment", {})
+    parameters = job.get("parameters", PARAMETERS)
     expected = {
         "backend": job["backend"],
         "strategy": job["strategy"],
@@ -161,15 +165,17 @@ def bind_run(plan: dict, job: dict, run: Path, units: list[dict]) -> dict:
         "frozen_units_sha256": job["frozen_units"]["sha256"],
         "model_path": "/model",
         "frozen_units": "/input/units.json",
-        "max_chars": 1200,
-        "block_seconds": 45.0,
-        "gap_seconds": 1.5,
-        "context_units": 1,
+        "max_chars": parameters["max_chars"],
+        "block_seconds": parameters["max_seconds"],
+        "gap_seconds": parameters["gap_seconds"],
+        "context_units": parameters["context_units"],
         "max_new_tokens": 512,
         "nllb_max_length": 512,
         "repetition_penalty": 1.0,
         "min_free_vram_mib": 2048,
     }
+    if job["strategy"] == "bounded":
+        expected.update(min_chars=parameters["min_chars"], target_chars=parameters["target_chars"])
     if (
         manifest.get("status") != "complete"
         or manifest.get("run_id") != run.name

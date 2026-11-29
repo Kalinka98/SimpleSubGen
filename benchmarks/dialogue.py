@@ -18,7 +18,8 @@ from pathlib import Path
 from benchmarks.artifacts import file_identity, read_json
 
 VERSION = "dialogue-reconstruction-v1"
-STRATEGIES = ("segments", "sentences", "blocks", "context")
+BOUNDED_VERSION = "bounded-dialogue-v1"
+STRATEGIES = ("segments", "sentences", "blocks", "context", "bounded")
 _ABBREVIATION = re.compile(r"\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|e\.g|i\.e)\.$", re.IGNORECASE)
 _TERMINAL = re.compile(r"[.!?…]+[\"'’”»\)\]]*(?=\s|$)")
 
@@ -432,14 +433,99 @@ def _unit(document: dict, start: int, end: int, reason: str, max_chars: int) -> 
     }
 
 
+def _bounded_units(
+    document: dict, min_chars: int, target_chars: int, max_chars: int,
+) -> tuple[list[dict], dict[int, str]]:
+    """Choose complete-sentence groups, retaining continuations and short exchanges.
+
+    Character limits are grouping targets rather than permission to split words
+    or sentences. Ellipses remain attached to subsequent dialogue. Text-only
+    short-response evidence discourages a boundary, without assigning speakers
+    or claiming an acoustic relationship. Oversized indivisible sentences remain
+    intact and are explicitly marked.
+    """
+    text = document["canonical_text"]
+    boundaries = {
+        position: "complete_sentence_candidate"
+        for position in _sentence_boundaries(text)
+        if not text[:position].rstrip().rstrip("\"'’”»)]").endswith(("...", "…"))
+    }
+    boundaries[len(text)] = "end_of_input"
+    positions = [0, *sorted(position for position in boundaries if position > 0)]
+    if not text:
+        return [], boundaries
+    # Each atom is a whole sentence or an incomplete-clause continuation.
+    # A boundary after a question and before a short response has an additional
+    # cost, so an available adjacent exchange is less likely to be separated.
+    atoms = [text[left:right] for left, right in pairwise(positions)]
+
+    def short(fragment: str) -> bool:
+        return len(re.findall(r"\w+(?:['’]\w+)*", fragment)) <= 3
+
+    costs: list[tuple[float, int, tuple[int, ...]] | None] = [None] * len(positions)
+    costs[0] = (0.0, 0, ())
+    for right in range(1, len(positions)):
+        best = None
+        for left in range(right - 1, -1, -1):
+            length = positions[right] - positions[left]
+            # The only permitted overrun is one indivisible atom. Do not merge
+            # more text into it or silently split it at a lexical boundary.
+            if length > max_chars and left != right - 1:
+                break
+            prior = costs[left]
+            if prior is None:
+                continue
+            cost = ((length - target_chars) / target_chars) ** 2
+            if length < min_chars:
+                cost += 4 * ((min_chars - length) / min_chars) ** 2
+            if right < len(atoms):
+                if short(atoms[right]):
+                    cost += 0.8
+                    if atoms[right - 1].rstrip().rstrip("\"'’”»)]").endswith("?"):
+                        cost += 1.2
+                if short(atoms[right - 1]):
+                    cost += 0.3
+            candidate = (prior[0] + cost, prior[1] + 1, (*prior[2], right))
+            if best is None or candidate < best:
+                best = candidate
+            if length > max_chars:
+                break
+        costs[right] = best
+    selected = costs[-1]
+    if selected is None:
+        raise AssertionError("No complete-sentence bounded dialogue partition")
+    units, start = [], 0
+    for right in selected[2]:
+        end = positions[right]
+        unit = _unit(
+            document, start, end,
+            "end_of_input" if end == len(text) else "bounded_complete_sentence_group",
+            max_chars,
+        )
+        if unit["oversize"]:
+            unit["screening_notes"] = [
+                "Indivisible complete sentence or unfinished-clause continuation retained beyond "
+                "the bounded character maximum; no arbitrary text split"
+            ]
+        elif len(unit["text"]) < min_chars:
+            unit["screening_notes"].append(
+                "Below the flexible minimum after preserving complete source sentences"
+            )
+        units.append(unit)
+        start = end
+    return units, boundaries
+
+
 def reconstruct_dialogue(
     document: dict,
     strategy: str = "sentences",
     *,
-    max_chars: int = 1200,
+    max_chars: int | None = None,
     max_seconds: float = 45.0,
     gap_seconds: float = 1.5,
     context_units: int = 1,
+    min_chars: int = 250,
+    target_chars: int = 350,
 ) -> dict:
     """Partition the unchanged source string; neighboring context has no ownership.
 
@@ -454,14 +540,23 @@ def reconstruct_dialogue(
         raise ValueError("Use a versioned dialogue_document produced by load_dialogue")
     if strategy not in STRATEGIES:
         raise ValueError("Unknown dialogue reconstruction strategy")
+    if max_chars is None:
+        max_chars = 500 if strategy == "bounded" else 1200
     for name, value, minimum in (("max_chars", max_chars, 1), ("context_units", context_units, 0)):
         if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
             raise ValueError(f"{name} must be an integer >= {minimum}")
     if not _number(max_seconds) or max_seconds <= 0 or not _number(gap_seconds) or gap_seconds < 0:
         raise ValueError("Duration must be positive and pause bound nonnegative and finite")
+    if strategy == "bounded":
+        if any(isinstance(value, bool) or not isinstance(value, int) for value in (min_chars, target_chars)):
+            raise ValueError("Bounded minimum and target must be integers")
+        if not 1 <= min_chars <= target_chars <= max_chars:
+            raise ValueError("Bounded sizes require 1 <= min_chars <= target_chars <= max_chars")
     source = copy.deepcopy(document)
     text, units = source["canonical_text"], []
-    boundaries = _hard_boundaries(source, gap_seconds)
+    boundaries = {} if strategy == "bounded" else _hard_boundaries(source, gap_seconds)
+    if strategy == "bounded":
+        units, boundaries = _bounded_units(source, min_chars, target_chars, max_chars)
     if strategy in {"sentences", "context"}:
         for position, reason in _sentence_boundaries(text).items():
             boundaries.setdefault(position, reason)
@@ -484,7 +579,7 @@ def reconstruct_dialogue(
         for r in source["recognition_units"]
         if r["kind"] == "native_word" and r["canonical_char_span"] is not None
     ]
-    for position in positions:
+    for position in positions if strategy != "bounded" else ():
         if position <= start:
             continue
         reason = None
@@ -566,12 +661,15 @@ def reconstruct_dialogue(
         "gap_seconds": gap_seconds,
         "context_units": context_units,
     }
+    if strategy == "bounded":
+        config.update(min_chars=min_chars, target_chars=target_chars)
     return {
         **source,
         "kind": "dialogue_reconstruction",
         "configuration": config,
         "reconstruction_id": _digest(
-            {"source_sha256": source["source_artifact"]["sha256"], "version": VERSION, **config}
+            {"source_sha256": source["source_artifact"]["sha256"],
+             "version": BOUNDED_VERSION if strategy == "bounded" else VERSION, **config}
         ),
         "translation_units": units,
         "ownership": {
@@ -589,5 +687,11 @@ def reconstruct_dialogue(
             for r in source["recognition_units"]
             if r["canonical_char_span"] is None
         ],
-        "duration_limit_scope": "Mapped native words only; coarse/untimed sources use character bounds",
+        "duration_limit_scope": (
+            "Bounded grouping uses complete source sentences and character targets only; "
+            "original temporal evidence is retained without acoustic boundary inference"
+            if strategy == "bounded" else
+            "Mapped native words only; coarse/untimed sources use character bounds"
+        ),
+        **({"grouping_version": BOUNDED_VERSION} if strategy == "bounded" else {}),
     }

@@ -20,7 +20,7 @@ _ABBREVIATION = re.compile(r"\b(?:Mr|Mrs|Ms|Dr|Prof|Sig|Sigg|Dott|Sr|Sra|St)\.$"
 
 def validate_strategy(backend: str, strategy: str) -> None:
     """Reject prompting capabilities that the native model format does not have."""
-    if strategy not in STRATEGIES:
+    if strategy not in STRATEGIES and strategy != "bounded":
         raise ValueError(f"Unknown translation strategy: {strategy}")
     if strategy == "context" and backend not in {"eurollm", "omni", "qwen-omni"}:
         raise ValueError(

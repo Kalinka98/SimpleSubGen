@@ -105,8 +105,10 @@ def parser() -> argparse.ArgumentParser:
     preparation.add_argument("--output-root", required=True, type=Path)
     dialogue = commands.add_parser("dialogue-reconstruct", help="CPU-only reconstruction of one explicit source artifact")
     dialogue.add_argument("--source", required=True, type=Path)
-    dialogue.add_argument("--strategy", choices=["segments", "sentences", "blocks", "context"], default="sentences")
-    dialogue.add_argument("--max-chars", type=int, default=1200)
+    dialogue.add_argument("--strategy", choices=["segments", "sentences", "blocks", "context", "bounded"], default="sentences")
+    dialogue.add_argument("--max-chars", type=int)
+    dialogue.add_argument("--min-chars", type=int)
+    dialogue.add_argument("--target-chars", type=int)
     dialogue.add_argument("--max-seconds", type=float, default=45.0)
     dialogue.add_argument("--gap-seconds", type=float, default=1.5)
     dialogue.add_argument("--context-units", type=int, default=1)
@@ -142,6 +144,16 @@ def parser() -> argparse.ArgumentParser:
     cohort_evaluation.add_argument("--cohort", required=True, type=Path)
     cohort_evaluation.add_argument("--output-root", required=True, type=Path)
     cohort_evaluation.add_argument("--semantic-assessment", type=Path)
+    refinement = commands.add_parser("translation-refinement-prepare", help="Prepare twenty source-only translation jobs without inference")
+    refinement.add_argument("--plan", required=True, type=Path, help="Exact original thirty-job preparation")
+    refinement.add_argument("--output-root", required=True, type=Path)
+    refinement.add_argument("--min-chars", type=int, default=250)
+    refinement.add_argument("--target-chars", type=int, default=350)
+    refinement.add_argument("--max-chars", type=int, default=500)
+    quality = commands.add_parser("translation-quality-report", help="CPU-only review signals on explicitly bound saved outputs")
+    quality.add_argument("--plan", required=True, type=Path)
+    quality.add_argument("--state", required=True, type=Path)
+    quality.add_argument("--output-root", required=True, type=Path)
     reference = commands.add_parser("benchmark-evaluate", help="Evaluator-only dataset scoring")
     reference.add_argument("--mode", required=True,
                            choices=["asr-only", "translation-only", "end-to-end"])
@@ -290,10 +302,16 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "dialogue-reconstruct":
             from .dialogue_reports import reconstruct_source
 
+            bounded = {}
+            if args.strategy == "bounded":
+                bounded = {"min_chars": 250 if args.min_chars is None else args.min_chars,
+                           "target_chars": 350 if args.target_chars is None else args.target_chars}
+            elif args.min_chars is not None or args.target_chars is not None:
+                raise ValueError("Minimum/target sizes apply only to bounded grouping")
             output = reconstruct_source(
                 args.source, args.output_root, args.strategy, max_chars=args.max_chars,
                 max_seconds=args.max_seconds, gap_seconds=args.gap_seconds,
-                context_units=args.context_units,
+                context_units=args.context_units, **bounded,
             )
             print(f"Dialogue reconstruction: {output}")
             return 0
@@ -339,6 +357,19 @@ def main(argv: list[str] | None = None) -> int:
                 semantic_assessment_path=args.semantic_assessment,
             )
             print(f"Translation cohort evaluation: {output}")
+            return 0
+        if args.command == "translation-refinement-prepare":
+            from .translation_refinement import prepare_refinement
+
+            output = prepare_refinement(args.plan, args.output_root, min_chars=args.min_chars,
+                                        target_chars=args.target_chars, max_chars=args.max_chars)
+            print(f"Translation refinement preparation: {output}")
+            return 0
+        if args.command == "translation-quality-report":
+            from .translation_quality_reports import quality_report
+
+            output = quality_report(args.plan, args.state, args.output_root)
+            print(f"Translation quality signals: {output}")
             return 0
         if args.command.startswith("experiment-"):
             from .experiment_cli import dispatch

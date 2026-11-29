@@ -70,6 +70,9 @@ def _expected_spec(job: dict) -> dict:
     }
     if "--context-output" in command:
         spec["context_output"] = _flag(command, "--context-output")
+    if job.get("strategy") == "bounded":
+        spec.update(min_chars=int(_flag(command, "--min-chars")),
+                    target_chars=int(_flag(command, "--target-chars")))
     for key in ("backend", "strategy", "route"):
         if job.get(key) != spec[key]:
             raise ValueError(f"Prepared job and command disagree: {key}")

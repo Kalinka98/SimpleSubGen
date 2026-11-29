@@ -229,6 +229,7 @@ def _registration_binding(inventory_path: Path, selection_path: Path) -> dict:
 
 
 def _command(job: dict, model: dict, output_path: Path) -> list[str]:
+    parameters = job.get("parameters", PARAMETERS)
     command = [
         "docker",
         "run",
@@ -306,13 +307,13 @@ def _command(job: dict, model: dict, output_path: Path) -> list[str]:
             "--route",
             "direct",
             "--max-chars",
-            str(PARAMETERS["max_chars"]),
+            str(parameters["max_chars"]),
             "--block-seconds",
-            str(PARAMETERS["max_seconds"]),
+            str(parameters["max_seconds"]),
             "--gap-seconds",
-            str(PARAMETERS["gap_seconds"]),
+            str(parameters["gap_seconds"]),
             "--context-units",
-            str(PARAMETERS["context_units"]),
+            str(parameters["context_units"]),
             "--max-new-tokens",
             "512",
             "--nllb-max-length",
@@ -333,6 +334,9 @@ def _command(job: dict, model: dict, output_path: Path) -> list[str]:
     )
     if job["strategy"] == "context":
         command.extend(["--context-output", "plain"])
+    if job["strategy"] == "bounded":
+        command.extend(["--min-chars", str(parameters["min_chars"]),
+                        "--target-chars", str(parameters["target_chars"])])
     return command
 
 

@@ -41,11 +41,13 @@ def add_commands(commands) -> None:
             command.add_argument("--targets", default="en,bg")
             command.add_argument(
                 "--strategy",
-                choices=["segments", "sentences", "blocks", "context"],
+                choices=["segments", "sentences", "blocks", "context", "bounded"],
                 default="sentences",
             )
             command.add_argument("--route", choices=["direct", "via-en"], default="direct")
-            command.add_argument("--max-chars", type=int, default=1200)
+            command.add_argument("--max-chars", type=int)
+            command.add_argument("--min-chars", type=int)
+            command.add_argument("--target-chars", type=int)
             command.add_argument("--block-seconds", type=float, default=45.0)
             command.add_argument("--gap-seconds", type=float, default=1.5)
             command.add_argument("--context-units", type=int, default=1)
@@ -136,6 +138,14 @@ def dispatch(args) -> int:
             print(render_experiment_report(report))
         return 0
     task = args.command.removeprefix("experiment-")
+    if task == "translate":
+        if args.max_chars is None:
+            args.max_chars = 500 if args.strategy == "bounded" else 1200
+        if args.strategy == "bounded":
+            args.min_chars = 250 if args.min_chars is None else args.min_chars
+            args.target_chars = 350 if args.target_chars is None else args.target_chars
+        elif args.min_chars is not None or args.target_chars is not None:
+            raise ValueError("Minimum/target character sizes apply only to the bounded experiment")
     spec = {
         key: str(value.resolve()) if isinstance(value, Path) else value
         for key, value in vars(args).items()
@@ -164,6 +174,14 @@ def dispatch(args) -> int:
         from .units import validate_strategy
 
         validate_strategy(args.backend, args.strategy)
+        if args.strategy == "bounded":
+            if args.frozen_units is None:
+                raise ValueError("Bounded translation requires explicitly prepared frozen units")
+            if not 1 <= args.min_chars <= args.target_chars <= args.max_chars:
+                raise ValueError("Bounded sizes require minimum <= target <= maximum")
+        else:
+            spec.pop("min_chars", None)
+            spec.pop("target_chars", None)
         if args.context_output == "plain" and (args.backend != "eurollm" or args.strategy != "context"):
             raise ValueError("Plain context output requires the EuroLLM context strategy")
         # Preserve historical request defaults unless these new options are explicit.

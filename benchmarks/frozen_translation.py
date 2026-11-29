@@ -76,6 +76,18 @@ def read_frozen_units(path: Path, transcript_path: Path, spec: dict) -> list[dic
         "max_chars": spec["max_chars"], "max_seconds": spec["block_seconds"],
         "gap_seconds": spec["gap_seconds"], "context_units": spec["context_units"],
     }
+    if spec["strategy"] == "bounded":
+        from .dialogue import BOUNDED_VERSION
+
+        minimum, target, maximum = spec.get("min_chars"), spec.get("target_chars"), spec["max_chars"]
+        if (
+            any(isinstance(value, bool) or not isinstance(value, int) for value in (minimum, target, maximum))
+            or not 1 <= minimum <= target <= maximum
+        ):
+            raise ValueError("Frozen bounded sizes require explicit minimum, target and maximum")
+        if frozen["reconstruction_version"] != BOUNDED_VERSION:
+            raise ValueError("Frozen bounded units require the exact bounded grouping version")
+        expected.update(min_chars=minimum, target_chars=target)
     if frozen.get("configuration") != expected:
         raise ValueError("Frozen reconstruction parameters differ from the experiment request")
     canonical = frozen.get("canonical_text")
