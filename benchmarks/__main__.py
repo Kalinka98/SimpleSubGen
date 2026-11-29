@@ -66,6 +66,11 @@ def parser() -> argparse.ArgumentParser:
     batch_evaluation.add_argument("--plan", required=True, type=Path)
     batch_evaluation.add_argument("--state", required=True, type=Path)
     batch_evaluation.add_argument("--output-root", required=True, type=Path)
+    methodology = commands.add_parser("asr-methodology-evaluate", help="CPU-only paired legacy/dialogue matrix evaluation")
+    methodology.add_argument("--plan", required=True, type=Path)
+    methodology.add_argument("--state", required=True, type=Path)
+    methodology.add_argument("--legacy-report", required=True, type=Path)
+    methodology.add_argument("--output-root", required=True, type=Path)
     reference = commands.add_parser("benchmark-evaluate", help="Evaluator-only dataset scoring")
     reference.add_argument("--mode", required=True,
                            choices=["asr-only", "translation-only", "end-to-end"])
@@ -74,6 +79,7 @@ def parser() -> argparse.ArgumentParser:
     reference.add_argument("--source", type=Path, help="Verified English translation source artifact")
     reference.add_argument("--run", type=Path, help="Optional run manifest directory for input lineage")
     reference.add_argument("--output", type=Path)
+    reference.add_argument("--methodology", choices=["legacy-v1", "dialogue-v1"], default="legacy-v1")
     return app
 
 
@@ -160,6 +166,12 @@ def main(argv: list[str] | None = None) -> int:
             statuses = read_json(output / "report.json")["summary"]["statuses"]
             return int(any(statuses.get(status, 0) for status in
                            ("evaluation_failed", "failed", "running", "excluded_holdout")))
+        if args.command == "asr-methodology-evaluate":
+            from .methodology_reports import evaluate_methodologies
+
+            output = evaluate_methodologies(args.plan, args.state, args.legacy_report, args.output_root)
+            print(f"Methodology report: {output}")
+            return int(any(cell["status"] != "complete" for cell in read_json(output / "report.json")["cells"]))
         if args.command.startswith("experiment-"):
             from .experiment_cli import dispatch
 
@@ -172,7 +184,8 @@ def main(argv: list[str] | None = None) -> int:
             from .reference_evaluation import evaluate_candidate
 
             report = evaluate_candidate(args.candidate, args.reference, args.mode,
-                                        source_path=args.source, run_dir=args.run)
+                                        source_path=args.source, run_dir=args.run,
+                                        methodology=args.methodology)
             _emit(report, args.output)
             return int(bool(report["issues"]))
         options = {

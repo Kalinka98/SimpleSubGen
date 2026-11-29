@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from benchmarks.artifacts import sha256_file, write_json
+from benchmarks.evaluation import text_metrics
 from benchmarks.output_quality import assess_output
 from benchmarks.reference_evaluation import (
     evaluate_candidate,
@@ -67,6 +68,66 @@ class ReferenceEvaluationTests(unittest.TestCase):
         report = evaluate_candidate(self.candidate, self.reference, "asr-only")
         self.assertIsNone(report["metrics"])
         self.assertIn("identity mismatch", report["issues"][0])
+
+    def test_versioned_evaluation_keeps_legacy_exact_and_inputs_immutable(self):
+        reference_text = "[LAUGHING] <i>Hello, hello!</i>"
+        hypothesis_text = "<b>Hello, hello!</b>"
+        self.write(self.reference, kind="reference", language="en", text=reference_text)
+        self.write(
+            self.candidate, kind="transcript", language="en", text=hypothesis_text,
+            input_provenance="asr_experimental",
+        )
+        before = {p: p.read_bytes() for p in (self.reference, self.candidate)}
+        default = evaluate_candidate(self.candidate, self.reference, "asr-only")
+        explicit = evaluate_candidate(
+            self.candidate, self.reference, "asr-only", methodology="legacy-v1"
+        )
+        dialogue = evaluate_candidate(
+            self.candidate, self.reference, "asr-only", methodology="dialogue-v1"
+        )
+        self.assertEqual(default["metrics"], text_metrics(reference_text, hypothesis_text))
+        self.assertEqual(default, explicit)
+        self.assertEqual(dialogue["metrics"]["wer"]["normalized"]["rate"], 0)
+        self.assertEqual(dialogue["reference_quality"], default["reference_quality"])
+        self.assertTrue(dialogue["reference_quality"]["approximate"])
+        self.assertEqual(dialogue["normalization"]["reference"]["text"], "Hello, hello!")
+        self.assertEqual(dialogue["normalization"]["hypothesis"]["text"], "Hello, hello!")
+        self.assertTrue(dialogue["normalization"]["hypothesis"]["transformations"])
+        self.assertEqual(before, {p: p.read_bytes() for p in before})
+
+    def test_dialogue_scoring_retains_boundary_text_and_explicit_document_text(self):
+        segment = {"start": 0, "end": 0.1, "text": "whole boundary crossing phrase"}
+        self.write(
+            self.reference, kind="reference", language="en", segments=[segment],
+            cues=[{**segment, "cue_id": "original-7", "boundary_clipped": True,
+                   "source_start": -2, "source_end": 0.1}],
+            clip_duration_seconds=1,
+        )
+        self.write(
+            self.candidate, kind="transcript", language="en",
+            segments=[segment], text=segment["text"] + " extra speech",
+            input_provenance="asr_experimental",
+        )
+        report = evaluate_candidate(
+            self.candidate, self.reference, "asr-only", methodology="dialogue-v1"
+        )
+        self.assertFalse(report["issues"])
+        self.assertEqual(report["metrics"]["wer"]["normalized"]["reference_units"], 4)
+        self.assertEqual(report["metrics"]["wer"]["normalized"]["insertions"], 2)
+        self.assertIn("extra speech", report["normalization"]["hypothesis"]["text"])
+        self.assertTrue(report["normalization"]["reference"]["uncertainties"])
+
+    def test_unknown_methodology_and_translation_dialogue_version_are_explicit_errors(self):
+        unknown = evaluate_candidate(
+            self.candidate, self.reference, "asr-only", methodology="future-v99"
+        )
+        self.assertIsNone(unknown["metrics"])
+        self.assertIn("Unknown evaluation methodology", unknown["issues"][0])
+        unsupported = evaluate_candidate(
+            self.candidate, self.reference, "translation-only", methodology="dialogue-v1"
+        )
+        self.assertIsNone(unsupported["metrics"])
+        self.assertIn("ASR-only", unsupported["issues"][0])
 
     def test_corrected_reference_cannot_be_presented_as_asr_output(self):
         self.write(

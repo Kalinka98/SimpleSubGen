@@ -6,11 +6,46 @@ import importlib.metadata
 from pathlib import Path
 
 from .artifacts import artifact_path, read_json, sha256_file, validate_segments
-from .evaluation import _coverage, _intervals, _overlaps, _timing, text_metrics
+from .evaluation import _coverage, _intervals, _overlaps, _timing, normalize, text_metrics
 from .phase1_evaluation import _check_identity, _reference_text
 from .screening import screen_output
 
 QUALITY_TIERS = {"unverified_embedded", "human_reviewed_subtitle", "verified_verbatim"}
+METHODOLOGIES = ("legacy-v1", "dialogue-v1")
+
+
+def methodology_identity(methodology: str) -> dict:
+    if methodology not in METHODOLOGIES:
+        raise ValueError(f"Unknown evaluation methodology: {methodology}")
+    from . import evaluation
+
+    result = {
+        "id": methodology,
+        "lexical_normalization": "NFC, casefold, punctuation-to-space, collapsed whitespace; unchanged v1",
+        "lexical_implementation_sha256": sha256_file(Path(evaluation.__file__)),
+        "reference_quality_policy": "Input tier is preserved; text transformations do not verify speech",
+        "raw_metric_scope": "Evaluation text after existing unintelligible-interval exclusions, before lexical normalization",
+    }
+    if methodology == "dialogue-v1":
+        from . import dialogue_normalization
+
+        result.update(
+            parser_implementation_sha256=sha256_file(Path(dialogue_normalization.__file__)),
+            raw_metric_scope="Dialogue-parser output after existing unintelligible-interval exclusions, before unchanged lexical normalization",
+        )
+    return result
+
+
+def _unchanged_text_audit(text: str) -> dict:
+    return {
+        "methodology": "legacy-v1", "text": text, "transformations": [], "uncertainties": [],
+        "summary": {
+            "original_raw_words": len(text.split()), "transformed_raw_words": len(text.split()),
+            "original_normalized_words": len(normalize(text).split()),
+            "transformed_normalized_words": len(normalize(text).split()),
+        },
+        "note": "No subtitle formatting or annotation cleanup; historical scoring behavior",
+    }
 
 
 def reference_quality(reference: dict) -> dict:
@@ -155,6 +190,7 @@ def evaluate_candidate(
     *,
     source_path: Path | None = None,
     run_dir: Path | None = None,
+    methodology: str = "legacy-v1",
 ) -> dict:
     if mode not in {"asr-only", "translation-only", "end-to-end"}:
         raise ValueError("Unknown evaluation mode")
@@ -173,6 +209,9 @@ def evaluate_candidate(
         ],
     }
     try:
+        report["evaluation_methodology"] = methodology_identity(methodology)
+        if methodology != "legacy-v1" and mode != "asr-only":
+            raise ValueError("Dialogue normalization is currently defined for ASR-only evaluation")
         document, reference = read_json(candidate_path), read_json(reference_path)
         if reference.get("kind") != "reference":
             raise ValueError("Evaluation requires an independent kind=reference artifact")
@@ -270,7 +309,23 @@ def evaluate_candidate(
                 " ".join(s["text"] for s in segments),
             )
         if mode == "asr-only":
-            report["metrics"] = text_metrics(reference_text, text)
+            if methodology == "dialogue-v1":
+                from .dialogue_normalization import normalize_dialogue
+
+                reference_audit = normalize_dialogue(
+                    reference_text, segments=refs, cues=reference.get("cues"),
+                    clip_duration_seconds=reference.get("clip_duration_seconds"),
+                )
+                hypothesis_audit = normalize_dialogue(
+                    text, segments=segments,
+                    clip_duration_seconds=(manifest or {}).get("processed_media_seconds"),
+                )
+            else:
+                reference_audit, hypothesis_audit = (
+                    _unchanged_text_audit(reference_text), _unchanged_text_audit(text)
+                )
+            report["normalization"] = {"reference": reference_audit, "hypothesis": hypothesis_audit}
+            report["metrics"] = text_metrics(reference_audit["text"], hypothesis_audit["text"])
             report["score_label"] = (
                 "verbatim_wer_cer"
                 if report["reference_quality"]["verbatim"]
@@ -280,6 +335,8 @@ def evaluate_candidate(
             report["metrics"] = translation_metrics(reference_text, text)
             report["score_label"] = "translation_lexical_similarity_not_accuracy"
         report["subtitle"] = subtitle_measures({**reference, "segments": refs}, segments)
+        if methodology == "dialogue-v1":
+            report["subtitle"]["text_scope"] = "Original timed segments; no acoustic times inferred by normalization"
         if not segments:
             report["subtitle"]["reason"] = (
                 "Candidate has no target acoustic/cue timing; source unit spans are not used as target timing"

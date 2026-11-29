@@ -52,8 +52,13 @@ def review_pack(sample_dir: Path, reference_path: Path, output_dir: Path) -> Pat
     escape = html.escape
     rows = []
     for index, segment in enumerate(segments):
+        source_cues = reference.get("cues") or []
+        source = source_cues[index] if index < len(source_cues) else {}
+        cue_id = source.get("cue_id", f"segment-{index}")
         rows.append(
-            f'<tr><td><button type="button" data-cue="{index}">Play {index + 1}</button></td>'
+            f'<tr data-source-cue-id="{escape(str(cue_id), quote=True)}" data-review-id="original-{index}">'
+            '<td><button type="button" data-action="play">Play cue</button>'
+            '<button type="button" data-action="delete">Delete cue</button></td>'
             f'<td><label>Start <input class="start" type="number" step="0.001" value="{segment["start"]}"></label>'
             f'<label>End <input class="end" type="number" step="0.001" value="{segment["end"]}"></label></td>'
             f"<td><label>Cue {index + 1}<textarea>{escape(segment['text'])}</textarea></label></td></tr>"
@@ -61,6 +66,7 @@ def review_pack(sample_dir: Path, reference_path: Path, output_dir: Path) -> Pat
     metadata = {
         "schema_version": 1,
         "kind": "reference_review_pack",
+        "review_format_version": 2,
         "created_at": utc_now(),
         "sample_id": manifest["sample_id"],
         "sample_manifest_sha256": sha256_file(sample_dir / "manifest.json"),
@@ -80,25 +86,43 @@ def review_pack(sample_dir: Path, reference_path: Path, output_dir: Path) -> Pat
 <p>Listen to every spoken word. Preserve repetitions and false starts; mark genuinely unintelligible intervals. Subtitle density and embedded text do not prove what was spoken.</p>
 <audio id="audio" controls preload="metadata" src="AUDIO"></audio>
 <table><caption>Clip-relative seconds and editable reference text</caption><tbody>ROWS</tbody></table>
+<button id="add-cue" type="button">Add cue at playhead</button>
 <label>Unintelligible intervals, JSON array of [start,end] pairs<textarea id="excluded">EXCLUDED</textarea></label>
 <button id="download" type="button">Download separate corrections JSON</button>
 <p id="status" role="status">Corrections stay in this page until downloaded. Review quality must be recorded separately with dataset-review.</p>
 <p>Frozen parent reference SHA256: <code id="parent">DIGEST</code></p>
 <script>
 const audio=document.getElementById('audio');let stopAt=null;
-const rows=[...document.querySelectorAll('tbody tr')];
-document.querySelectorAll('[data-cue]').forEach(button=>button.addEventListener('click',()=>{
- const row=rows[Number(button.dataset.cue)];audio.currentTime=Math.max(0,Number(row.querySelector('.start').value)-.25);
+const tbody=document.querySelector('tbody');const deleted=new Set();let nextCue=0;
+tbody.addEventListener('click',event=>{
+ const button=event.target.closest('button[data-action]');if(!button)return;
+ const row=button.closest('tr');
+ if(button.dataset.action==='delete'){
+  if(row.dataset.sourceCueId)deleted.add(row.dataset.sourceCueId);
+  row.remove();document.getElementById('status').textContent='Cue removed from this draft; original reference is unchanged.';return;
+ }
+ audio.currentTime=Math.max(0,Number(row.querySelector('.start').value)-.25);
  stopAt=Number(row.querySelector('.end').value)+.25;audio.play().catch(e=>document.getElementById('status').textContent=e.message);
-}));
+});
+document.getElementById('add-cue').addEventListener('click',()=>{
+ const row=document.createElement('tr');row.dataset.reviewId='new-'+(++nextCue);
+ row.innerHTML='<td><button type="button" data-action="play">Play cue</button><button type="button" data-action="delete">Delete cue</button></td><td><label>Start <input class="start" type="number" step="0.001"></label><label>End <input class="end" type="number" step="0.001"></label></td><td><label>New cue<textarea></textarea></label></td>';
+ const duration=Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:Infinity;
+ const start=Math.max(0,Math.min(audio.currentTime,duration-.1));
+ row.querySelector('.start').value=start.toFixed(3);
+ row.querySelector('.end').value=Math.min(duration,start+2).toFixed(3);
+ tbody.appendChild(row);row.querySelector('textarea').focus();
+});
 audio.addEventListener('timeupdate',()=>{if(stopAt!==null&&audio.currentTime>=stopAt){audio.pause();stopAt=null;}});
 document.getElementById('download').addEventListener('click',()=>{
  try{
+  const rows=[...tbody.querySelectorAll('tr')].sort((a,b)=>Number(a.querySelector('.start').value)-Number(b.querySelector('.start').value));
   const segments=rows.map(row=>({start:Number(row.querySelector('.start').value),end:Number(row.querySelector('.end').value),text:row.querySelector('textarea').value}));
   if(segments.some(s=>!Number.isFinite(s.start)||!Number.isFinite(s.end)||s.start<0||s.end<=s.start))throw Error('Every cue needs finite, increasing nonnegative times.');
   const unintelligible_intervals=JSON.parse(document.getElementById('excluded').value);
   if(!Array.isArray(unintelligible_intervals)||unintelligible_intervals.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)||p[0]<0||p[1]<=p[0]))throw Error('Invalid unintelligible intervals.');
-  const result={schema_version:1,kind:'reference_corrections',parent_reference_sha256:document.getElementById('parent').textContent,segments,unintelligible_intervals};
+  const cue_edits=rows.map((row,index)=>({source_cue_id:row.dataset.sourceCueId||null,review_id:row.dataset.reviewId,...segments[index]}));
+  const result={schema_version:1,kind:'reference_corrections',parent_reference_sha256:document.getElementById('parent').textContent,segments,unintelligible_intervals,cue_edits,deleted_source_cue_ids:[...deleted]};
   const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)+'\\n'],{type:'application/json'}));
   const link=document.createElement('a');link.href=url;link.download='english-reference-corrections.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   document.getElementById('status').textContent='Downloaded corrections. Original references remain unchanged. Record human review in a new reference version.';

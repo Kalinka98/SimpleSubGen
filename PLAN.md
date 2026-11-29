@@ -12,9 +12,9 @@ noncommercial. Keep `TARGET_LANGUAGES=en,bg` and the existing audio-language pre
 
 Phase 0 is complete and reviewed, including offline GPU inference and the complete Italian episode.
 Initial Phase 1 model feasibility and the Groundhog Day 02 overlap experiment are complete;
-reference-backed generalization and final model selection remain open. The current authorization
-prepares twelve development scenes and a reusable five-condition ASR batch. **Stop for reference
-and selection review before launching the complete GPU matrix.** Reserve Black Mirror and Rick
+reference-backed generalization and final model selection remain open. The development matrix
+now contains 60 completed conditions. The current authorization adds versioned CPU-only evaluation
+and three-scene error analysis; **stop for review without new GPU inference.** Reserve Black Mirror and Rick
 and Morty as independent holdout titles. Stop before full independent-ASR reconciliation, a combined
 V2 episode or production integration. Never commit, push, publish experimental subtitles beside
 media, or start library migration automatically.
@@ -244,3 +244,24 @@ Freeze new immutable plan/state files and run exactly one pending Whisper job th
 batch runner. Check transcript, manifest, guards, separate evaluation and preview resume; preserve
 all existing references/media/history. Stop before the remaining matrix, without committing or
 pushing. See [the completed preflight report and continuation commands](docs/asr-batch-preflight.md).
+
+## ASR evaluation methodology correction
+
+Preserve the completed plan/state, all 60 transcripts, references, model assets and historical
+evaluation reports. Retain `legacy-v1` as the default methodology and reproduce every historical
+metric dictionary exactly. Add separately selectable `dialogue-v1` with symmetric reference and
+hypothesis formatting rules, bounded speaker/SDH recognition, raw-span and cue/timing audits, and
+retained ambiguous text. Preserve repetitions, punctuation evidence, complete boundary-crossing
+cue text and reference quality tiers; subtitle text does not establish acoustic truth.
+
+Export new immutable paired evaluations, reference word counts, per-scene diagnostics and weighted
+WER/CER by quality tier. Include Groundhog Day 01 inclusion/exclusion only as diagnostic sensitivity
+analysis because singing and incomplete reference coverage remain unresolved. Inspect the original
+raw hypotheses for Groundhog Day 01, Severance 01 and World War Z 01 to distinguish recognition
+discrepancies from reconciliation defects. Propose reference-independent cross-model alignment
+without automatic selection or majority voting. Add focused local cue editing controls; corrections
+remain separate human-reviewed versions. See [the methodology report](docs/asr-evaluation-methodology.md)
+and [the structured error analysis and alignment proposal](docs/asr-error-analysis.md).
+
+No new inference, holdout evaluation, reconciliation redesign, production change, reference
+correction by model consensus, commit or push is authorized in this iteration. Stop for review.

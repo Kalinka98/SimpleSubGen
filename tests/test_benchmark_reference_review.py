@@ -1,3 +1,8 @@
+import html
+import json
+import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -112,3 +117,119 @@ class ReferenceReviewTests(unittest.TestCase):
         write_json(self.sample / "manifest.json", manifest)
         with self.assertRaisesRegex(ValueError, "holdout"):
             review_pack(self.sample, self.reference, self.root / "reviews")
+
+    @unittest.skipUnless(
+        shutil.which("node"), "Node is required to exercise local review JavaScript"
+    )
+    def test_add_delete_and_download_create_separate_corrections(self):
+        reference = read_json(self.reference)
+        reference["segments"] = [
+            {"start": 20, "end": 21, "text": "Delete this draft cue."},
+            {"start": 5, "end": 6, "text": "Keep this original cue."},
+        ]
+        reference["cues"] = [
+            {**reference["segments"][0], "cue_id": "c17"},
+            {**reference["segments"][1], "cue_id": "c18"},
+        ]
+        write_json(self.reference, reference)
+        original = {p: p.read_bytes() for p in self.sample.rglob("*") if p.is_file()}
+        parent_sha = sha256_file(self.reference)
+        page = review_pack(self.sample, self.reference, self.root / "reviews/editable")
+        markup = page.read_text()
+        rows = []
+        for source_id, review_id, contents in re.findall(
+            r'<tr data-source-cue-id="([^"]*)" data-review-id="([^"]*)">(.*?)</tr>',
+            markup,
+            re.DOTALL,
+        ):
+            rows.append(
+                {
+                    "sourceCueId": html.unescape(source_id),
+                    "reviewId": html.unescape(review_id),
+                    "start": re.search(r'class="start"[^>]*value="([^"]*)"', contents)[1],
+                    "end": re.search(r'class="end"[^>]*value="([^"]*)"', contents)[1],
+                    "text": html.unescape(re.search(r"<textarea>(.*?)</textarea>", contents)[1]),
+                }
+            )
+        self.assertEqual([row["sourceCueId"] for row in rows], ["c17", "c18"])
+        script = re.search(r"<script>(.*?)</script>", markup, re.DOTALL)[1]
+        # Execute the generated script itself against the small DOM surface it
+        # uses. No browser packages, network, media playback or file writes occur.
+        harness = r"""
+const vm=require('node:vm');
+const input=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+const handlers={};const downloads=[];const revoked=[];let blob=null;
+function element(id){return {textContent:'',value:'',addEventListener(type,fn){handlers[id+':'+type]=fn;}};}
+const tbody=element('tbody');tbody.rows=[];
+tbody.querySelectorAll=selector=>{if(selector!=='tr')throw Error(selector);return tbody.rows;};
+tbody.appendChild=row=>tbody.rows.push(row);
+function row(data={}){
+ const fields={'.start':{value:data.start||''},'.end':{value:data.end||''},
+  'textarea':{value:data.text||'',focus(){}}};
+ return {dataset:{sourceCueId:data.sourceCueId,reviewId:data.reviewId},
+  querySelector:selector=>fields[selector],
+  remove(){tbody.rows.splice(tbody.rows.indexOf(this),1);}};
+}
+tbody.rows=input.rows.map(row);
+const audio=element('audio');audio.currentTime=12.5;audio.duration=90;
+audio.play=()=>Promise.resolve();audio.pause=()=>{};
+const elements={audio,'add-cue':element('add-cue'),download:element('download'),
+ excluded:element('excluded'),parent:element('parent'),status:element('status')};
+elements.excluded.value='[[7,8]]';elements.parent.textContent=input.parent_sha;
+const document={getElementById:id=>elements[id],querySelector:()=>tbody,
+ createElement(tag){
+  if(tag==='tr')return row();
+  if(tag==='a')return {click(){downloads.push({filename:this.download,href:this.href,text:blob.parts.join(''),type:blob.options.type});}};
+  throw Error(tag);
+ }};
+vm.runInNewContext(input.script,{document,console,Blob:class{constructor(parts,options){this.parts=parts;this.options=options;}},
+ URL:{createObjectURL(value){blob=value;return 'blob:local-test';},revokeObjectURL(value){revoked.push(value);}},
+ setTimeout(fn){fn();}});
+handlers['add-cue:click']();
+const added=tbody.rows.at(-1);
+const initialAdded={start:added.querySelector('.start').value,end:added.querySelector('.end').value};
+added.querySelector('.start').value='11.250';added.querySelector('.end').value='12.750';
+added.querySelector('textarea').value="I'm, I'm here!";
+function remove(target){handlers['tbody:click']({target:{closest(){return {dataset:{action:'delete'},closest(){return target;}};}}});}
+remove(tbody.rows.find(item=>item.dataset.sourceCueId==='c17'));
+handlers['add-cue:click']();remove(tbody.rows.at(-1));
+handlers['download:click']();
+added.querySelector('.end').value='10';handlers['download:click']();
+console.log(JSON.stringify({initialAdded,downloads,revoked,status:elements.status.textContent}));
+"""
+        result = subprocess.run(
+            [shutil.which("node"), "-e", harness],
+            input=json.dumps({"script": script, "rows": rows, "parent_sha": parent_sha}),
+            text=True,
+            capture_output=True,
+            check=True,
+            timeout=10,
+        )
+        browser = json.loads(result.stdout)
+        self.assertEqual(browser["initialAdded"], {"start": "12.500", "end": "14.500"})
+        self.assertEqual(len(browser["downloads"]), 1)
+        download = browser["downloads"][0]
+        self.assertEqual(download["filename"], "english-reference-corrections.json")
+        self.assertEqual(download["type"], "application/json")
+        corrections = json.loads(download["text"])
+        self.assertEqual(corrections["kind"], "reference_corrections")
+        self.assertEqual(corrections["parent_reference_sha256"], parent_sha)
+        self.assertEqual(corrections["deleted_source_cue_ids"], ["c17"])
+        self.assertEqual(corrections["unintelligible_intervals"], [[7, 8]])
+        self.assertEqual(
+            corrections["segments"],
+            [
+                {"start": 5, "end": 6, "text": "Keep this original cue."},
+                {"start": 11.25, "end": 12.75, "text": "I'm, I'm here!"},
+            ],
+        )
+        self.assertEqual(corrections["cue_edits"][0]["source_cue_id"], "c18")
+        self.assertIsNone(corrections["cue_edits"][1]["source_cue_id"])
+        self.assertEqual(corrections["cue_edits"][1]["review_id"], "new-1")
+        self.assertNotIn("quality_tier", corrections)
+        self.assertEqual(browser["revoked"], ["blob:local-test"])
+        self.assertIn("finite, increasing nonnegative times", browser["status"])
+        self.assertEqual(original, {p: p.read_bytes() for p in original})
+        self.assertEqual(
+            read_json(page.parent / "review.json")["reference_quality_tier"], "unverified_embedded"
+        )
