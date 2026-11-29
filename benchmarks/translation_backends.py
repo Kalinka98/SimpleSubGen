@@ -238,6 +238,15 @@ class TranslationBackend:
         output_tokens = len(tokens) - 1 if self.backend == "nllb" else len(tokens)
         metadata = {
             "input_tokens": input_tokens,
+            "input_token_limit": input_limit,
+            "input_truncation_requested": False,
+            "input_limit_policy": (
+                "NLLB encoder input bound"
+                if self.backend == "nllb"
+                else "TranslateGemma native-template input bound"
+                if self.backend == "translategemma"
+                else "Observed model context capacity minus requested maximum new tokens"
+            ),
             "output_tokens": output_tokens,
             "output_tokens_note": "Generated tokens include language/EOS specials; encoder-decoder start excluded",
             "output_sequence_tokens": sequence_tokens,

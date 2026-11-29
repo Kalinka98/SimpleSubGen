@@ -728,6 +728,8 @@ class NativeFormatTests(unittest.TestCase):
         self.assertEqual(backend.model.generate.call_args.kwargs["max_length"], 5)
         self.assertEqual(result["generation"]["output_sequence_tokens"], 5)
         self.assertEqual(result["generation"]["output_tokens"], 4)
+        self.assertEqual(result["generation"]["input_token_limit"], 512)
+        self.assertFalse(result["generation"]["input_truncation_requested"])
 
     def test_translategemma_uses_native_single_translation_content(self):
         backend = self.backend("translategemma")
@@ -784,6 +786,29 @@ class NativeFormatTests(unittest.TestCase):
                         {"text": "Preserve this entire source without truncating."}, "it", "en"
                     )
                 backend.model.generate.assert_not_called()
+
+    def test_each_backend_records_the_checked_native_input_budget(self):
+        for name, expected in (("nllb", 512), ("translategemma", 2048), ("eurollm", 4092)):
+            with self.subTest(backend=name):
+                backend = self.backend(name)
+                batch = self.Batch(input_ids=self.Tokens([8, 8]))
+                if name == "nllb":
+                    tokenizer = unittest.mock.Mock(return_value=batch)
+                    tokenizer.convert_tokens_to_ids.return_value = 7
+                    tokenizer.decode.return_value = "raw"
+                    tokenizer.eos_token_id = 9
+                    backend.tokenizer = tokenizer
+                elif name == "translategemma":
+                    backend.processor = SimpleNamespace(
+                        apply_chat_template=unittest.mock.Mock(return_value=batch)
+                    )
+                else:
+                    backend.tokenizer.apply_chat_template = unittest.mock.Mock(return_value=batch)
+                with patch.dict(sys.modules, {"torch": SimpleNamespace(inference_mode=contextlib.nullcontext)}):
+                    result = backend.translate({"text": "Hello."}, "en", "bg")
+                self.assertEqual(result["generation"]["input_token_limit"], expected)
+                self.assertEqual(result["generation"]["input_tokens"], 2)
+                self.assertFalse(result["generation"]["input_truncation_requested"])
 
 
 if __name__ == "__main__":

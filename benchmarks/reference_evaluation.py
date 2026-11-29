@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import importlib.metadata
 from pathlib import Path
 
@@ -52,7 +53,7 @@ def reference_quality(reference: dict) -> dict:
     tier = reference.get("quality_tier", "unverified_embedded")
     if tier not in QUALITY_TIERS:
         raise ValueError("Unknown reference quality_tier")
-    return {
+    result = {
         "tier": tier,
         "verbatim": tier == "verified_verbatim",
         "approximate": tier != "verified_verbatim",
@@ -60,6 +61,19 @@ def reference_quality(reference: dict) -> dict:
         if tier == "verified_verbatim"
         else "Approximate distance against subtitle text; omissions and non-dialogue annotations may differ from speech",
     }
+    if "evaluation_provenance" in reference:
+        provenance = reference["evaluation_provenance"]
+        if (
+            not isinstance(provenance, dict)
+            or provenance.get("cohort") != "ai_assisted_text_review"
+            or tier != "unverified_embedded"
+            or any(provenance.get(key) is not False for key in (
+                "human_reviewed", "audio_verified", "verified_verbatim"
+            ))
+        ):
+            raise ValueError("AI-assisted evaluation provenance cannot declare human or verbatim verification")
+        result["evaluation_provenance"] = copy.deepcopy(provenance)
+    return result
 
 
 def translation_metrics(reference: str, hypothesis: str) -> dict:
@@ -191,6 +205,8 @@ def evaluate_candidate(
     source_path: Path | None = None,
     run_dir: Path | None = None,
     methodology: str = "legacy-v1",
+    prepared_plan_path: Path | None = None,
+    prepared_job_id: str | None = None,
 ) -> dict:
     if mode not in {"asr-only", "translation-only", "end-to-end"}:
         raise ValueError("Unknown evaluation mode")
@@ -209,6 +225,22 @@ def evaluate_candidate(
         ],
     }
     try:
+        prepared_binding = None
+        if prepared_plan_path is not None or prepared_job_id is not None:
+            if mode != "translation-only" or prepared_plan_path is None or not prepared_job_id or run_dir is None:
+                raise ValueError("Prepared evaluation requires translation-only mode, plan, job ID and run")
+            from .prepared_translation_evaluation import bind_prepared_translation
+
+            prepared_binding = bind_prepared_translation(prepared_plan_path, prepared_job_id, run_dir)
+            if candidate_path.resolve() != Path(prepared_binding["candidate"]["path"]):
+                raise ValueError("Prepared evaluation candidate differs from the explicitly bound run")
+            allowed_sources = {
+                Path(prepared_binding[key]["path"]).resolve()
+                for key in ("transcript", "copied_transcript")
+            }
+            if source_path is None or source_path.resolve() not in allowed_sources:
+                raise ValueError("Prepared evaluation source must be the exact original or saved English export")
+            report["prepared_translation_binding"] = prepared_binding
         report["evaluation_methodology"] = methodology_identity(methodology)
         if methodology != "legacy-v1" and mode != "asr-only":
             raise ValueError("Dialogue normalization is currently defined for ASR-only evaluation")
@@ -249,6 +281,15 @@ def evaluate_candidate(
             if source_path is None:
                 raise ValueError("Translation-only evaluation needs its verified English --source")
             source = read_json(source_path)
+            if prepared_binding is not None:
+                # Evaluation-only projection after full lineage verification. Never
+                # rewrite the frozen inference input or accept unchecked aliases.
+                lineage = prepared_binding["english_lineage"]
+                source = {
+                    **source,
+                    "reference_quality_tier": lineage["reference_quality_tier"],
+                    "input_identity": lineage["input_identity"],
+                }
             tier = source.get("reference_quality_tier")
             if (
                 source.get("kind") != "transcript"

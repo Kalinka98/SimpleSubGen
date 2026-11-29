@@ -111,6 +111,37 @@ def parser() -> argparse.ArgumentParser:
     dialogue.add_argument("--gap-seconds", type=float, default=1.5)
     dialogue.add_argument("--context-units", type=int, default=1)
     dialogue.add_argument("--output-root", required=True, type=Path)
+    execution_init = commands.add_parser("translation-execution-init", help="Create resumable state for an immutable translation preparation")
+    execution_init.add_argument("--plan", required=True, type=Path)
+    execution_init.add_argument("--output-root", required=True, type=Path)
+    translation_batch = commands.add_parser("translation-batch", help="Preview or sequentially execute explicit prepared translation jobs")
+    translation_batch.add_argument("--plan", required=True, type=Path)
+    translation_batch.add_argument("--state", required=True, type=Path)
+    translation_batch.add_argument("--job-id", action="append")
+    translation_batch.add_argument("--max-new-jobs", type=int)
+    translation_batch.add_argument("--execute", action="store_true")
+    translation_batch.add_argument("--retry-failed", action="store_true")
+    translation_bind = commands.add_parser("translation-bind", help="Verify prepared translation lineage without reading Bulgarian references")
+    translation_bind.add_argument("--plan", required=True, type=Path)
+    translation_bind.add_argument("--job-id", required=True)
+    translation_bind.add_argument("--run", required=True, type=Path)
+    translation_bind.add_argument("--output", required=True, type=Path)
+    translation_adopt = commands.add_parser("translation-execution-adopt", help="Explicitly bind a completed run after launcher bookkeeping failure")
+    translation_adopt.add_argument("--plan", required=True, type=Path)
+    translation_adopt.add_argument("--state", required=True, type=Path)
+    translation_adopt.add_argument("--job-id", required=True)
+    translation_adopt.add_argument("--attempt", required=True, type=Path)
+    translation_adopt.add_argument("--run", required=True, type=Path)
+    ai_references = commands.add_parser("translation-register-ai-references", help="Register a separate unverified AI-assisted Bulgarian evaluation cohort")
+    ai_references.add_argument("--plan", required=True, type=Path)
+    ai_references.add_argument("--review-directory", required=True, type=Path)
+    ai_references.add_argument("--output-root", required=True, type=Path)
+    cohort_evaluation = commands.add_parser("translation-cohort-evaluate", help="CPU-only paired evaluation of existing translations against both reference cohorts")
+    cohort_evaluation.add_argument("--plan", required=True, type=Path)
+    cohort_evaluation.add_argument("--state", required=True, type=Path)
+    cohort_evaluation.add_argument("--cohort", required=True, type=Path)
+    cohort_evaluation.add_argument("--output-root", required=True, type=Path)
+    cohort_evaluation.add_argument("--semantic-assessment", type=Path)
     reference = commands.add_parser("benchmark-evaluate", help="Evaluator-only dataset scoring")
     reference.add_argument("--mode", required=True,
                            choices=["asr-only", "translation-only", "end-to-end"])
@@ -120,6 +151,8 @@ def parser() -> argparse.ArgumentParser:
     reference.add_argument("--run", type=Path, help="Optional run manifest directory for input lineage")
     reference.add_argument("--output", type=Path)
     reference.add_argument("--methodology", choices=["legacy-v1", "dialogue-v1"], default="legacy-v1")
+    reference.add_argument("--prepared-plan", type=Path, help="Explicit immutable translation preparation for source-schema compatibility")
+    reference.add_argument("--prepared-job-id", help="Exact prepared translation job identity")
     return app
 
 
@@ -264,6 +297,49 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(f"Dialogue reconstruction: {output}")
             return 0
+        if args.command == "translation-execution-init":
+            from .translation_execution import initialize_execution
+
+            output = initialize_execution(args.plan, args.output_root)
+            print(f"Translation execution state: {output}")
+            return 0
+        if args.command == "translation-batch":
+            from .translation_execution import run_execution
+
+            output = run_execution(
+                args.plan, args.state, job_ids=args.job_id, max_new_jobs=args.max_new_jobs,
+                execute=args.execute, retry_failed=args.retry_failed,
+            )
+            print(f"Translation invocation: {output}")
+            return int(read_json(output / "report.json")["status"] != "complete")
+        if args.command == "translation-bind":
+            from .prepared_translation_evaluation import bind_prepared_translation
+
+            _check_export(args.output)
+            report = bind_prepared_translation(args.plan, args.job_id, args.run)
+            _emit(report, args.output)
+            return 0
+        if args.command == "translation-execution-adopt":
+            from .translation_execution import adopt_completed_run
+
+            output = adopt_completed_run(args.plan, args.state, args.job_id, args.attempt, args.run)
+            print(f"Translation adoption: {output}")
+            return 0
+        if args.command == "translation-register-ai-references":
+            from .ai_assisted_references import register_ai_assisted
+
+            output = register_ai_assisted(args.plan, args.review_directory, args.output_root)
+            print(f"AI-assisted reference cohort: {output}")
+            return 0
+        if args.command == "translation-cohort-evaluate":
+            from .translation_cohort_evaluation import evaluate_translation_cohorts
+
+            output = evaluate_translation_cohorts(
+                args.plan, args.state, args.cohort, args.output_root,
+                semantic_assessment_path=args.semantic_assessment,
+            )
+            print(f"Translation cohort evaluation: {output}")
+            return 0
         if args.command.startswith("experiment-"):
             from .experiment_cli import dispatch
 
@@ -277,7 +353,10 @@ def main(argv: list[str] | None = None) -> int:
 
             report = evaluate_candidate(args.candidate, args.reference, args.mode,
                                         source_path=args.source, run_dir=args.run,
-                                        methodology=args.methodology)
+                                        methodology=args.methodology,
+                                        **({"prepared_plan_path": args.prepared_plan,
+                                            "prepared_job_id": args.prepared_job_id}
+                                           if args.prepared_plan or args.prepared_job_id else {}))
             _emit(report, args.output)
             return int(bool(report["issues"]))
         options = {

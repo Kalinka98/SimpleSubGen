@@ -16,9 +16,13 @@ reference-backed generalization and final model selection remain open. The devel
 now contains 60 completed conditions. Versioned CPU-only evaluation and three-scene error analysis
 are complete and reviewed. Phase 2 reference-independent hypothesis correspondence and conflict
 indexing are complete and reviewed. Phase 2.1 reviewed-reference evaluation and retrospective
-oracles are complete and approved. Phase 3.0 prepares Bulgarian reference review, deterministic
-dialogue reconstruction and a frozen translation-only experiment plan. **Stop before translation
-inference, automatic hypothesis selection, LLM correction or production integration.** Defer the
+oracles are complete and approved. Phase 3.0 dialogue reconstruction and translation preparation
+are reviewed and approved in principle. Phase 3.1 adds evaluation compatibility, local runtime
+preflight and exactly three Severance 01 sentence smoke jobs. The subsequent Bulgarian reference
+integration registers a separately labeled AI-assisted cohort and permits CPU-only paired lexical
+evaluation of those existing candidates with source-based qualitative assessment. **Stop before the remaining twenty-seven
+jobs, automatic hypothesis selection, LLM
+correction or production integration.** Defer the
 shared alignment lattice and multi-model selection until after translation and subtitle reconstruction
 experiments. Reserve Black Mirror and Rick
 and Morty as independent holdout titles. Stop before full independent-ASR reconciliation, a combined
@@ -376,3 +380,61 @@ and [translation matrix](docs/phase3-translation-matrix.md).
 
 Stop for review before executing translation inference. No automatic ASR reconciliation, shared
 alignment lattice, holdout access, production changes, reference/history overwrites, commits or pushes.
+
+## Phase 3.1 — Translation execution preflight
+
+Preserve the immutable thirty-job preparation and English inference inputs. Add an explicit
+evaluation-side adapter that verifies exact transcript/unit hashes and original reviewed English
+identity/audio lineage through the preparation and registration metadata before projecting the
+new source schema into the historical evaluator. Test with synthetic Bulgarian references only;
+never read the operator's Bulgarian corrections or reference text in this iteration.
+
+Verify the three pinned local images and caches without downloads. Execute only Severance 01
+NLLB, TranslateGemma and EuroLLM sentence jobs on the same frozen eight-unit English source.
+Retain original source ownership, resource reserves, offline networking, read-only mounts,
+actual loaded dtype/quantization, native token/EOS/cap evidence and raw outputs. Distinguish
+execution, structural completeness/screening and unmeasured semantic quality.
+
+Reuse the existing prepared commands through a small sequential, preview-by-default launcher.
+Bind successful jobs to exact run/artifact identities, resume without repeating them, and bound
+new work explicitly. Keep state and new receipts/reports outside immutable preparation files.
+Record actual Docker image/resource/mount configuration separately from host source hashes.
+NLLB sentence translation is a historical-model control, not an exact V1 segment baseline;
+defer the additional V1-style segment control until the initial matrix has been evaluated.
+
+See [the Phase 3.1 results and continuation commands](docs/phase31-translation-preflight.md),
+[evaluation compatibility](docs/prepared-translation-evaluation.md) and
+[the resumable workflow](docs/translation-continuation.md). Stop before the remaining twenty-seven
+jobs or real Bulgarian reference evaluation. No production changes, holdout access, downloads,
+historical overwrites, commits or pushes.
+
+Phase 3.1 is complete: three real sentence jobs produced 24/24 nonempty owned outputs with
+observed FP16/BF16/NF4 precision, EOS termination and no structural/cap screening flags.
+Evaluation-side binding passed without Bulgarian reference access. Resume reused all three
+and left twenty-seven pending. The NLLB daemon-observation race was repaired; its complete
+run was explicitly adopted with the original missing-receipt limitation preserved. Semantic
+translation quality remains unevaluated. Stop for review before continuing.
+
+## Bulgarian AI-assisted reference integration
+
+Register the five independently supplied AI-assisted text-review exports as a separate evaluation
+cohort. Retain `unverified_embedded` under the existing quality-tier contract and record explicit
+AI-assisted, non-human, non-audio-verified provenance. Validate correction/report hashes, original
+Bulgarian parent, reviewed English source, frozen units and sample/audio/media lineage. Preserve
+original exports, embedded references, English inputs and every historical run/report.
+
+Retain both reference cohorts for lexical comparison. Evaluate only the three completed Severance
+01 candidates; report the other twenty-seven jobs as unexecuted. Source-based qualitative review
+uses existing English/candidate text before seeing Bulgarian references, accepts faithful natural
+alternatives, and supplies no scalar quality score, model ranking or automatic corrections.
+Keep all Bulgarian text, review notes, terminology and corrections outside inference mounts/prompts.
+No additional inference is authorized.
+
+Groundhog Day 02's ate/hate ambiguity and World War Z 03's clipped final sentence remain unresolved.
+See [the registration, limits and evaluation workflow](docs/bulgarian-ai-reference-integration.md).
+
+Completed: five new AI-assisted references (113 original cues, 80 modified, 31 unchanged,
+two deleted, 111 surviving); six lexical comparisons for the three existing candidates;
+24 source-based qualitative unit assessments; all eighty-four preserved input/history
+artifacts unchanged. Both reference cohorts remain unverified. The other twenty-seven
+translation jobs were not executed, and frozen English inputs remain unchanged.
