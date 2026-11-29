@@ -8,6 +8,7 @@ were spoken or guarantee a correct seam when native timestamp estimates disagree
 from __future__ import annotations
 
 import copy
+import heapq
 import math
 import unicodedata
 
@@ -126,8 +127,14 @@ def _ownership_intervals(chunks: list[dict]) -> list[dict]:
     return intervals
 
 
-def _conflicts(records: list[dict], decisions: list[dict], chunks: list[dict]) -> list[dict]:
-    """Report temporally competing text, without selecting a semantic winner."""
+def _conflict_pairs(records: list[dict], chunks: list[dict]):
+    """Yield temporally competing input indices using two interval sweeps.
+
+    Chunk windows must overlap for positive duration. Native intervals are then
+    clipped to that shared window, including boundary points: the historical
+    detector allows a touching pair when either original native record has zero
+    duration. A native timestamp outside its chunk does not gain extra coverage.
+    """
     windows = {
         chunk["index"]: (
             chunk["offset_seconds"],
@@ -135,30 +142,65 @@ def _conflicts(records: list[dict], decisions: list[dict], chunks: list[dict]) -
         )
         for chunk in chunks
     }
-    conflicts = []
+    by_chunk = {}
     for index, record in enumerate(records):
-        for other_index in range(index):
-            other = records[other_index]
-            if record["chunk_index"] == other["chunk_index"]:
+        by_chunk.setdefault(record["chunk_index"], []).append(index)
+
+    active_chunks, chunk_ends = {}, []
+    for chunk_index in sorted(windows, key=lambda index: (*windows[index], index)):
+        start, end = windows[chunk_index]
+        while chunk_ends and chunk_ends[0][0] <= start:
+            _, expired = heapq.heappop(chunk_ends)
+            del active_chunks[expired]
+        for other_chunk in active_chunks:
+            overlap_start = max(start, windows[other_chunk][0])
+            overlap_end = min(end, windows[other_chunk][1])
+            # Preserve the original strict chunk-window overlap requirement.
+            if overlap_end <= overlap_start:
                 continue
-            a, b = windows[record["chunk_index"]], windows[other["chunk_index"]]
-            if min(a[1], b[1]) <= max(a[0], b[0]):
-                continue
-            start = max(record["start"], other["start"], a[0], b[0])
-            end = min(record["end"], other["end"], a[1], b[1])
-            point = record["start"] == record["end"] or other["start"] == other["end"]
-            if end < start or (end == start and not point):
-                continue
-            if _normalized(record["text"]) == _normalized(other["text"]):
-                continue
-            conflicts.append(
-                {
-                    "record_indices": [other_index, index],
-                    "texts": [other["text"], record["text"]],
-                    "selected": [decisions[other_index]["selected"], decisions[index]["selected"]],
-                    "resolution": "ownership_only_no_semantic_judgment",
-                }
-            )
+            events = []
+            for side, member in enumerate((other_chunk, chunk_index)):
+                for index in by_chunk.get(member, ()):
+                    record = records[index]
+                    native_start = max(record["start"], overlap_start)
+                    native_end = min(record["end"], overlap_end)
+                    if native_start <= native_end:
+                        events.append((native_start, native_end, side, index))
+            active_records, record_ends = [{}, {}], []
+            for native_start, native_end, side, index in sorted(events):
+                while record_ends and record_ends[0][0] < native_start:
+                    _, expired_side, expired = heapq.heappop(record_ends)
+                    del active_records[expired_side][expired]
+                record = records[index]
+                for other_index, other_end in active_records[1 - side].items():
+                    other = records[other_index]
+                    point = record["start"] == record["end"] or other["start"] == other["end"]
+                    if min(native_end, other_end) == native_start and not point:
+                        continue
+                    yield min(index, other_index), max(index, other_index)
+                active_records[side][index] = native_end
+                heapq.heappush(record_ends, (native_end, side, index))
+        active_chunks[chunk_index] = end
+        heapq.heappush(chunk_ends, (end, chunk_index))
+
+
+def _conflicts(records: list[dict], decisions: list[dict], chunks: list[dict]) -> list[dict]:
+    """Report temporally competing text, preserving historical input ordering."""
+    normalized = [_normalized(record["text"]) for record in records]
+    pairs = sorted(
+        (pair for pair in _conflict_pairs(records, chunks) if normalized[pair[0]] != normalized[pair[1]]),
+        key=lambda pair: (pair[1], pair[0]),
+    )
+    conflicts = []
+    for other_index, index in pairs:
+        conflicts.append(
+            {
+                "record_indices": [other_index, index],
+                "texts": [records[other_index]["text"], records[index]["text"]],
+                "selected": [decisions[other_index]["selected"], decisions[index]["selected"]],
+                "resolution": "ownership_only_no_semantic_judgment",
+            }
+        )
     return conflicts
 
 

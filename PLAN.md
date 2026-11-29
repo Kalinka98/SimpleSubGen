@@ -13,8 +13,10 @@ noncommercial. Keep `TARGET_LANGUAGES=en,bg` and the existing audio-language pre
 Phase 0 is complete and reviewed, including offline GPU inference and the complete Italian episode.
 Initial Phase 1 model feasibility and the Groundhog Day 02 overlap experiment are complete;
 reference-backed generalization and final model selection remain open. The development matrix
-now contains 60 completed conditions. The current authorization adds versioned CPU-only evaluation
-and three-scene error analysis; **stop for review without new GPU inference.** Reserve Black Mirror and Rick
+now contains 60 completed conditions. Versioned CPU-only evaluation and three-scene error analysis
+are complete and reviewed. The current Phase 2 authorization adds reference-independent hypothesis
+correspondence and conflict indexing; **stop before automatic hypothesis selection, LLM correction
+or production integration, without new GPU inference.** Reserve Black Mirror and Rick
 and Morty as independent holdout titles. Stop before full independent-ASR reconciliation, a combined
 V2 episode or production integration. Never commit, push, publish experimental subtitles beside
 media, or start library migration automatically.
@@ -226,10 +228,10 @@ summed edits by summed reference units. Preserve per-sample regressions, missing
 inference loading/runtime/resource evidence, native timing availability and chunk diagnostics.
 Seam error counts remain unavailable without independently verified word timing.
 
-**Required before full-length inference:** optimize `benchmarks/reconciliation.py::_conflicts()`.
-Its current all-preceding-record scan is quadratic. Restrict future comparisons to overlapping
-chunks and relevant temporal intervals, preserving current conflict semantics. This iteration
-records the requirement without changing reconciliation or tuning its parameters.
+**Original prerequisite, completed in Phase 2 below:** optimize
+`benchmarks/reconciliation.py::_conflicts()`. Its all-preceding-record scan was quadratic. The
+replacement restricts comparisons to overlapping chunks and relevant temporal intervals while
+preserving conflict semantics, deterministic ordering and midpoint ownership.
 
 See [the expanded preparation, listening and batch workflow](docs/expanded-asr-evaluation.md).
 Preparation and CPU-only reuse/evaluation do not establish generalization. Stop before the GPU
@@ -265,3 +267,32 @@ and [the structured error analysis and alignment proposal](docs/asr-error-analys
 
 No new inference, holdout evaluation, reconciliation redesign, production change, reference
 correction by model consensus, commit or push is authorized in this iteration. Stop for review.
+
+## Phase 2 — Reference-independent cross-model alignment
+
+Build a CPU-only evidence and pairwise correspondence layer over the completed development
+artifacts. Freeze a reference-free input manifest from exact batch job/run bindings. Compare
+Whisper V1, Parakeet control, Parakeet silence midpoint and Qwen3-ASR control across twelve scenes;
+inspect Groundhog Day 01, Severance 01 and World War Z 01 first. Preserve all canonical/raw text,
+native records, ownership decisions, source pointers and model/configuration/runtime identities.
+Both Parakeet conditions are correlated recognitions, never independent votes.
+
+Keep native Parakeet word estimates, Whisper adjusted segment spans and Qwen ordered chunk text
+distinct. Bounded deterministic monotonic phrase alignment may propose exact, substituted,
+tokenization/contraction and many-to-many correspondences, explicit gaps or unresolved regions.
+Retain competing paths and all original punctuation; similarity does not establish correctness.
+Export source evidence and uncertain audio seek intervals. Trace raw alternatives and original
+ownership separately, without calling an absent exact match a verified recognition omission.
+
+Optimize the conflict scan with overlapping chunk/native interval indexing; verify exact old
+semantics on synthetic cases and saved development artifacts, and measure synthetic full-length
+sizes. Do not change midpoint selection. The cross-model aligner remains bounded to scene-sized
+inputs and abstains on oversized dynamic-programming matrices.
+
+The operator's independent English reference corrections are outside development inputs and must
+not be accessed. Do not use embedded references, evaluation scores, holdout data, majority voting,
+model corrections or automatic winner selection. All exports are new immutable local artifacts.
+No GPU inference, original media/reference changes, production behavior changes, commit or push.
+See [the Phase 2 report and commands](docs/cross-model-alignment.md),
+[the evidence schema](docs/cross-model-evidence.md) and
+[the bounded correspondence algorithm](docs/cross-model-algorithm.md). Stop for review.

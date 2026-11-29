@@ -71,6 +71,14 @@ def parser() -> argparse.ArgumentParser:
     methodology.add_argument("--state", required=True, type=Path)
     methodology.add_argument("--legacy-report", required=True, type=Path)
     methodology.add_argument("--output-root", required=True, type=Path)
+    alignment_inputs = commands.add_parser("asr-alignment-prepare", help="Freeze reference-free development ASR bindings")
+    alignment_inputs.add_argument("--plan", required=True, type=Path)
+    alignment_inputs.add_argument("--state", required=True, type=Path)
+    alignment_inputs.add_argument("--output", required=True, type=Path)
+    alignment = commands.add_parser("asr-align", help="CPU-only reference-independent hypothesis correspondence")
+    alignment.add_argument("--inputs", required=True, type=Path)
+    alignment.add_argument("--output-root", required=True, type=Path)
+    alignment.add_argument("--sample-id", action="append", help="Explicit development sample; repeat to select several")
     reference = commands.add_parser("benchmark-evaluate", help="Evaluator-only dataset scoring")
     reference.add_argument("--mode", required=True,
                            choices=["asr-only", "translation-only", "end-to-end"])
@@ -172,6 +180,18 @@ def main(argv: list[str] | None = None) -> int:
             output = evaluate_methodologies(args.plan, args.state, args.legacy_report, args.output_root)
             print(f"Methodology report: {output}")
             return int(any(cell["status"] != "complete" for cell in read_json(output / "report.json")["cells"]))
+        if args.command == "asr-alignment-prepare":
+            from .cross_model_reports import prepare_inputs
+
+            prepare_inputs(args.plan, args.state, args.output)
+            print(f"Reference-free analysis inputs: {args.output.resolve()}")
+            return 0
+        if args.command == "asr-align":
+            from .cross_model_reports import analyze_inputs
+
+            output = analyze_inputs(args.inputs, args.output_root, args.sample_id)
+            print(f"Cross-model analysis: {output}")
+            return int(any(scene["status"] != "complete" for scene in read_json(output / "report.json")["samples"]))
         if args.command.startswith("experiment-"):
             from .experiment_cli import dispatch
 
