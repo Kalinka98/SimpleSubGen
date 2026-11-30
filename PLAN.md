@@ -554,3 +554,59 @@ retain their hashes. See [Phase 4.0 artifacts, commands and validation](docs/pha
 inference, model downloads, terminology-conditioned translation, automatic correction, production
 integration or media-side subtitle publication. No holdout access, historical overwrites, commits
 or pushes.
+
+## Phase 4.1 — Multilingual alignment and partial timed drafts
+
+Acquired only the authorized cased multilingual BERT checkpoint at revision
+`3f076fdb1ab68d5b2880cb87a0886f315b8146f8`, verified its Apache 2.0 metadata and
+English/Bulgarian coverage, and fingerprinted six files plus thirty resolved
+packages in a separate Python 3.12 CPU environment. Production environments,
+existing images and cached checkpoints are unchanged.
+
+Offline CPU mutual ArgMax and IterMax now align all eleven saved EuroLLM bounded
+groups across the five development scenes. Exact source/target offsets, subwords,
+similarity matrices, many-to-many links, gaps, crossings and ambiguity remain
+evidence rather than corrections or semantic verification. Actual CPU FP32
+execution took 2.452 s loading plus 2.667 s pair processing; complete process wall
+time was 6.701 s and peak process RSS 997,105,664 bytes. A guarded replay reproduced
+all original non-telemetry evidence exactly; runtime code snapshots preserve
+executed-source provenance.
+
+Independent blinded AI text judgments cover twelve regions, 95 sure and six possible
+links. Mutual precision/recall is 83.00%/85.26%; IterMax is 76.86%/94.74% under
+that frozen convention. The small selected AI-only set has no human/audio
+verification. Judgments were independently generated in parallel with initial
+alignment, frozen before final replay/evaluation, and never used to tune parameters.
+No Bulgarian evaluation reference, correction or terminology review is an input.
+
+Ten local SRTs provide inspectable partial drafts using original reviewed English
+subtitle cue display intervals, with no fabricated word times or proportional
+allocation. Mutual times 836/4,432 target characters and IterMax 756/4,432. Both
+retain every target character exactly once in complete ledgers and export unresolved
+text separately. All drafts remain partial and publication-ineligible. FFprobe
+validates all cue counts; all ten audio/video/subtitle preview graphs decode and an
+actual Cyrillic cue/partial-coverage banner was visually inspected. No original
+media or subtitle is changed.
+
+Whole-group alignment is insufficient for complete timing. Propose a separately
+measured coarse clause/cue correspondence stage using this same checkpoint before
+considering LaBSE/awesome-align or relaxing abstention. A fifteen-run timing audit
+finds existing native Parakeet words, adjusted Whisper segments without saved word
+times, and a plausible cached Whisper/stable-ts forced-alignment capability. A later
+bounded supplied-English acoustic alignment experiment should test those existing
+assets before requesting a dedicated checkpoint. None was executed here.
+
+A separate label-free CPU sensitivity comparison covers 33 smaller link-supported
+regions, preserving exact original indices, gaps, repetitions and uncertain bounds.
+Mutual links change in eight regions and IterMax in seven; these changes are not
+assessed as improvements and are not selected into existing subtitle drafts. The
+same checkpoint uses 2.488 s loading plus 1.148 s regional processing, with
+882,216,960-byte peak process RSS. No additional checkpoint or acoustic model runs.
+
+All 775 ordinary tests pass on Python 3.12 and 3.14; two installed-model parity tests
+pass separately. All 730 protected historical files and five sample-audio hashes
+remain unchanged. See [Phase 4.1 results and exact commands](docs/phase41-multilingual-alignment.md)
+and [source acoustic timing feasibility](docs/source-acoustic-timing-feasibility.md).
+Stop for review before new ASR/translation, acoustic model execution, terminology-
+conditioned inference, full episodes or production integration. No holdout access,
+historical overwrites, additional checkpoints, commits or pushes.

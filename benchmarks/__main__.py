@@ -166,6 +166,18 @@ def parser() -> argparse.ArgumentParser:
     terminology = commands.add_parser("source-terminology-prepare", help="Source-only English occurrence ledger; no target glossary or inference")
     terminology.add_argument("--plan", required=True, type=Path)
     terminology.add_argument("--output-root", required=True, type=Path)
+    multilingual = commands.add_parser("multilingual-align", help="Offline CPU mBERT/SimAlign on exact saved development translation groups")
+    multilingual.add_argument("--inputs", required=True, type=Path)
+    multilingual.add_argument("--model", required=True, type=Path)
+    multilingual.add_argument("--environment", required=True, type=Path)
+    multilingual.add_argument("--output-root", required=True, type=Path)
+    aligned_drafts = commands.add_parser("aligned-subtitle-drafts", help="Local partial SRT drafts with explicit unresolved content")
+    aligned_drafts.add_argument("--alignment-report", required=True, type=Path)
+    aligned_drafts.add_argument("--output-root", required=True, type=Path)
+    alignment_evaluation = commands.add_parser("alignment-evaluate", help="Evaluation-only frozen bilingual correspondence judgments")
+    alignment_evaluation.add_argument("--alignment-report", required=True, type=Path)
+    alignment_evaluation.add_argument("--judgments", required=True, type=Path)
+    alignment_evaluation.add_argument("--output-root", required=True, type=Path)
     refinement = commands.add_parser("translation-refinement-prepare", help="Prepare twenty source-only translation jobs without inference")
     refinement.add_argument("--plan", required=True, type=Path, help="Exact original thirty-job preparation")
     refinement.add_argument("--output-root", required=True, type=Path)
@@ -405,6 +417,24 @@ def main(argv: list[str] | None = None) -> int:
 
             output = prepare_source_terminology(args.plan, args.output_root)
             print(f"Source-only terminology ledger: {output}")
+            return 0
+        if args.command == "multilingual-align":
+            from .alignment_pilot import run_alignment_pilot
+
+            output = run_alignment_pilot(args.inputs, args.model, args.environment, args.output_root)
+            print(f"Offline multilingual alignment: {output}")
+            return 0
+        if args.command == "aligned-subtitle-drafts":
+            from .alignment_pilot import create_aligned_drafts
+
+            output = create_aligned_drafts(args.alignment_report, args.output_root)
+            print(f"Experimental subtitle drafts: {output}")
+            return 0
+        if args.command == "alignment-evaluate":
+            from .alignment_evaluation import evaluate_alignment
+
+            output = evaluate_alignment(args.alignment_report, args.judgments, args.output_root)
+            print(f"Alignment evaluation: {output}")
             return 0
         if args.command == "translation-refinement-prepare":
             from .translation_refinement import prepare_refinement
