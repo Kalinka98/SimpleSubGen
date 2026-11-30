@@ -193,6 +193,10 @@ def parser() -> argparse.ArgumentParser:
     integrated.add_argument("--previous-pilot", type=Path)
     integrated.add_argument("--reuse-stages", type=Path)
     integrated.add_argument("--output-root", required=True, type=Path)
+    ambiguity = commands.add_parser("ambiguity-reconstruction", help="CPU-only reconstruction of the exact saved Italian pilot")
+    ambiguity.add_argument("--pilot", type=Path, default=Path(
+        "data/benchmarks/phase50-20261130/italian-fresh-whisper-20261130T105325-d1c8eceb967e/report.json"))
+    ambiguity.add_argument("--output-root", type=Path, default=Path("data/benchmarks/phase51-20261130"))
     refinement = commands.add_parser("translation-refinement-prepare", help="Prepare twenty source-only translation jobs without inference")
     refinement.add_argument("--plan", required=True, type=Path, help="Exact original thirty-job preparation")
     refinement.add_argument("--output-root", required=True, type=Path)
@@ -468,6 +472,12 @@ def main(argv: list[str] | None = None) -> int:
 
             output = run_pilot(args.recognition, args.output_root, previous_pilot=args.previous_pilot, reuse_stages=args.reuse_stages)
             print(f"Integrated Italian pilot: {output}")
+            return 0
+        if args.command == "ambiguity-reconstruction":
+            from .ambiguity_pilot import create_ambiguity_pilot
+
+            output = create_ambiguity_pilot(args.pilot, args.output_root)
+            print(f"Saved Italian ambiguity reconstruction: {output}")
             return 0
         if args.command == "translation-refinement-prepare":
             from .translation_refinement import prepare_refinement

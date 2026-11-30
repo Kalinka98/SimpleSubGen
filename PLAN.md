@@ -709,3 +709,51 @@ measurements and playback](docs/phase50-integrated-pilot.md).
 Stop for review before full episodes, further inference, model acquisition,
 terminology-conditioned translation, automatic correction, holdout use or production
 integration. No historical overwrites, reference edits, commits or pushes.
+
+
+## Phase 5.1 — Ambiguity-aware subtitle reconstruction
+
+Implemented separate, versioned CPU common-envelope and saved-anchor refinement
+conditions over the exact fresh Italian Phase 5.0 artifacts. All retained paths,
+native words, raw translations, immutable inputs and historical strict/display
+controls are preserved. No models were loaded and no inference was repeated.
+
+The complete diagnosis covers all thirteen unresolved primary Italian regions.
+Every ambiguous envelope has an algorithmic support gap in at least one retained
+path; several target-only phrases visibly have source wording in coarse phrases.
+Whole enclosing regions span up to 19.70 seconds and cannot be released simply
+by lowering the ambiguity margin. The conservative common policy recovers no
+Italian characters. Local refinement uses saved primary links, original phrase
+or recognition-record edges, native source-word envelopes and bounded display
+extensions, retaining conflicting links and all rejected text.
+
+English timed coverage improves from 347/816 (42.52%) to 542/816 (66.42%);
+Bulgarian improves from 319/786 (40.59%) to 711/786 (90.46%). Neither reaches the
+95% engineering target. All target characters remain owned exactly once; partial
+SRTs have complete unresolved/provenance sidecars. New drafts have no overlap,
+order reversal or timed line overflow, while inherited short/fast constraints
+remain. All eleven newly timed cues were inspected against source text; unlinked
+source-edge words expose remaining synchronization uncertainty and existing
+translation semantic errors remain unchanged. Production acceptance is pending.
+
+Five English scenes improve from 3,605/4,432 (81.34%) strict timed characters to
+3,729/4,432 (84.14%), without coverage or chronology regressions. Frozen independent
+AI phrase evaluation preserves fine DP precision/recall/F1 at 92.96/94.29/93.62%;
+coarse accepted-cue diagnostics and unscorable local subphrases are reported
+separately. No parameters were tuned against judgments or references.
+
+New immutable Italian/English results, direct V1/V2 playback commands, selective
+recovery and model-lifecycle/batching proposals are documented in
+[Phase 5.1 results](docs/phase51-ambiguity-reconstruction.md),
+[original-region diagnosis](docs/phase51-correspondence-review.md) and
+[new-cue inspection](docs/phase51-reconstruction-inspection.md).
+
+All 1,015 ordinary tests pass on Python 3.12 and 3.14, with two existing opt-in
+model cases skipped. Ruff and diff checks pass. The 267 explicitly snapshotted
+historical Phase 5.0/Phase 4.2 files remain unchanged; new manifests, runtime
+snapshots and reused audio/video identities are checked. New SRT cue counts and
+playback graphs validate, and English/Bulgarian preview frames were inspected.
+
+Stop for review before additional ASR/translation, checkpoint acquisition,
+full episodes, terminology-conditioned inference or production integration.
+No holdout access, reference changes, historical overwrites, commits or pushes.
