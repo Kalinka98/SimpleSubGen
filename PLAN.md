@@ -610,3 +610,51 @@ and [source acoustic timing feasibility](docs/source-acoustic-timing-feasibility
 Stop for review before new ASR/translation, acoustic model execution, terminology-
 conditioned inference, full episodes or production integration. No holdout access,
 historical overwrites, additional checkpoints, commits or pushes.
+
+## Phase 4.2 — Hierarchical correspondence and acoustic source timing
+
+Implemented a separate bounded phrase DP over saved mBERT evidence, with Mutual
+primary anchors, correlated supplementary IterMax evidence, complete ownership,
+explicit gaps, competing paths and ignored/downweighted-link provenance. The
+configuration was frozen before inspecting independent evaluation judgments;
+no embedding inference or additional checkpoint was needed.
+
+Twenty independently annotated AI text-only regions cover all eleven groups.
+Under the new Cartesian phrase-edge convention, hierarchical precision/recall
+is 92.96%/94.29%, versus 39.88%/95.24% for existing Mutual reconstruction and
+17.64%/99.05% for IterMax. These are selected phrase judgments, not the Phase 4.1
+word-link metric, semantic verification or acoustic accuracy. Labels remain
+evaluation-only; broad-region Cartesian expansion and AI reviewer bias limit
+interpretation. No parameters were tuned against these scores.
+
+The authorized Groundhog Day 02 supplied-English Whisper alignment passed its
+actual pinned-runtime and resource checks. The remaining four 90-second scenes
+then completed with the same worker/configuration, sequential offline CUDA FP16,
+read-only exact inputs and passing RAM/GPU/disk guards. Native words, probabilities,
+token IDs, exact source spans and suspicious intervals remain intact. All 3,520
+source nonwhitespace characters map to native records, without establishing that
+every supplied word was spoken. Low-level token/frame paths were discarded upstream
+and are explicitly unavailable. The frozen ate/hate dispute and clipped tail remain.
+
+New display/acoustic timing conditions preserve all 4,432 target characters.
+Display timing provisionally covers 3,939 (88.88%; +70.01 percentage points over
+Mutual), acoustic timing 3,605 (81.34%; +62.48 points). All ten new SRTs remain
+partial, with mandatory coverage/provenance sidecars and unresolved substrings.
+Bounded readability joins preserve original/native intervals and complete text;
+they reduce short/fast fragments without proportional timing or correction.
+Remaining display/acoustic constraints include 3/2 line overflows, 11/13 cues
+above 20 CPS and 1/20 duration violations. Exports contain no overlaps or temporal
+reversals. Timing agreement with saved Parakeet estimates is not verified accuracy.
+
+All 870 ordinary tests pass on Python 3.12 and 3.14; two opt-in model cases are
+skipped in each run. FFprobe validates all ten cue counts, FFmpeg decodes all ten
+playback graphs, and Cyrillic cues/partial banners were rendered and inspected.
+All 926 protected historical files and five sample-audio hashes remain unchanged.
+Actual runtime source snapshots distinguish the executed acoustic worker from
+the later scalar-only reporting correction. See [Phase 4.2 results, artifacts and
+playback commands](docs/phase42-hierarchical-reconstruction.md) and
+[acoustic timing evidence](docs/phase42-source-acoustic-timing.md).
+
+Stop for review before full episodes, new ASR/translation, terminology-conditioned
+inference or production integration. No holdout access, downloads, reference edits,
+historical overwrites, commits or pushes.

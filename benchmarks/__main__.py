@@ -178,6 +178,16 @@ def parser() -> argparse.ArgumentParser:
     alignment_evaluation.add_argument("--alignment-report", required=True, type=Path)
     alignment_evaluation.add_argument("--judgments", required=True, type=Path)
     alignment_evaluation.add_argument("--output-root", required=True, type=Path)
+    phrase_drafts = commands.add_parser("phrase-reconstruction", help="Saved-evidence hierarchical display/acoustic subtitle comparison")
+    phrase_drafts.add_argument("--alignment-report", required=True, type=Path)
+    phrase_drafts.add_argument("--baseline-report", required=True, type=Path)
+    phrase_drafts.add_argument("--acoustic-index", required=True, type=Path)
+    phrase_drafts.add_argument("--output-root", required=True, type=Path)
+    phrase_evaluation = commands.add_parser("phrase-evaluate", help="Evaluation-only independent phrase correspondence scoring")
+    phrase_evaluation.add_argument("--input-packet", required=True, type=Path)
+    phrase_evaluation.add_argument("--judgments", required=True, type=Path)
+    phrase_evaluation.add_argument("--predictions", required=True, type=Path)
+    phrase_evaluation.add_argument("--output-root", required=True, type=Path)
     refinement = commands.add_parser("translation-refinement-prepare", help="Prepare twenty source-only translation jobs without inference")
     refinement.add_argument("--plan", required=True, type=Path, help="Exact original thirty-job preparation")
     refinement.add_argument("--output-root", required=True, type=Path)
@@ -435,6 +445,18 @@ def main(argv: list[str] | None = None) -> int:
 
             output = evaluate_alignment(args.alignment_report, args.judgments, args.output_root)
             print(f"Alignment evaluation: {output}")
+            return 0
+        if args.command == "phrase-reconstruction":
+            from .phrase_pilot import create_phrase_pilot
+
+            output = create_phrase_pilot(args.alignment_report, args.baseline_report, args.acoustic_index, args.output_root)
+            print(f"Hierarchical subtitle comparison: {output}")
+            return 0
+        if args.command == "phrase-evaluate":
+            from .phrase_evaluation import evaluate_phrase_policies
+
+            output = evaluate_phrase_policies(args.input_packet, args.judgments, args.predictions, args.output_root)
+            print(f"Phrase correspondence evaluation: {output}")
             return 0
         if args.command == "translation-refinement-prepare":
             from .translation_refinement import prepare_refinement
