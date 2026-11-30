@@ -16,6 +16,7 @@ import unicodedata
 from collections import defaultdict
 
 VERSION = "subtitle-reconstruction-v1"
+MULTILINGUAL_VERSION = "subtitle-reconstruction-multilingual-v2"
 _NUMBER = re.compile(r"(?<!\w)\d+(?:[.,:/-]\d+)*(?!\w)")
 _WORD = re.compile(r"[^\W\d_]+(?:[-'’][^\W\d_]+)*", re.UNICODE)
 _ABBREVIATION = re.compile(r"\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|e\.g|i\.e)\.$", re.I)
@@ -65,7 +66,9 @@ def _content_span(text: str, span: list[int]) -> list[int]:
     return [start, end]
 
 
-def segment_target_phrases(text: str, *, split_clauses: bool = True) -> list[dict]:
+def segment_target_phrases(
+    text: str, *, split_clauses: bool = True, language: str | None = None,
+) -> list[dict]:
     """Partition exact text, retaining whitespace with the preceding phrase.
 
     Boundaries are punctuation hypotheses, not syntax, speaker or pause claims.
@@ -73,6 +76,10 @@ def segment_target_phrases(text: str, *, split_clauses: bool = True) -> list[dic
     """
     if not isinstance(text, str):
         raise TypeError("Phrase segmentation requires an unchanged string")
+    if language is not None:
+        from .multilingual_contract import normalize_language
+
+        language = normalize_language(language)
     boundaries = {}
     for match in _BOUNDARY.finditer(text):
         punctuation = match.group()
@@ -80,10 +87,15 @@ def segment_target_phrases(text: str, *, split_clauses: bool = True) -> list[dic
         if not terminal and not split_clauses:
             continue
         prefix = text[:match.end()].rstrip("\"'’”»)]")
-        if terminal and punctuation[0] == "." and (
-            _ABBREVIATION.search(prefix) or re.search(r"\b[A-Z]\.$", prefix)
-        ):
-            continue
+        if terminal and punctuation[0] == ".":
+            if language is None:
+                abbreviation = _ABBREVIATION.search(prefix) or re.search(r"\b[A-Z]\.$", prefix)
+            else:
+                from .multilingual_contract import is_abbreviation
+
+                abbreviation = is_abbreviation(prefix, language)
+            if abbreviation:
+                continue
         position = match.end()
         while position < len(text) and text[position].isspace():
             position += 1
@@ -546,6 +558,7 @@ def reconstruct_translation(
     document: dict, frozen_units_document: dict, source_document: dict, *,
     translation_identity: dict, configuration: dict | None = None,
     audio_identity: dict | None = None,
+    contract_version: str | None = None,
 ) -> dict:
     """Reconstruct inspectable candidates from explicitly supplied artifacts only.
 
@@ -553,6 +566,37 @@ def reconstruct_translation(
     cannot validate on-disk bytes and deliberately performs no filesystem I/O.
     Every target phrase owns a disjoint exact substring of one generated unit.
     """
+    from .multilingual_contract import CONTRACT_VERSION, validate_route, validate_source
+
+    if contract_version not in {None, CONTRACT_VERSION}:
+        raise ValueError("Unknown explicit subtitle reconstruction contract version")
+    multilingual = contract_version == CONTRACT_VERSION
+    source_language, target_language = "en", document.get("language")
+    if multilingual:
+        source_language = validate_source(source_document)
+        source_language, target_language = validate_route(source_language, document.get("language"))
+        if (document.get("contract_version") != CONTRACT_VERSION
+                or document.get("schema_version") != 1
+                or frozen_units_document.get("schema_version") != 1
+                or frozen_units_document.get("contract_version") != CONTRACT_VERSION
+                or document.get("source_language") != source_language
+                or frozen_units_document.get("language") != source_language
+                or frozen_units_document.get("audio_lineage") != source_document["audio_lineage"]
+                or frozen_units_document.get("source_sha256") != source_document["source_identity"]["sha256"]):
+            raise ValueError("Multilingual reconstruction needs matching source identity, language and audio lineage")
+        if not re.fullmatch(r"[0-9a-f]{64}", str(frozen_units_document.get("transcript_sha256", ""))):
+            raise ValueError("Multilingual reconstruction requires the exact prepared ASR transcript hash")
+        lineage = source_document["audio_lineage"]
+        if (not isinstance(audio_identity, dict)
+                or audio_identity.get("audio_sha256", audio_identity.get("sha256")) != lineage["audio_sha256"]
+                or audio_identity.get("clip_duration_seconds") != lineage["clip_duration_seconds"]):
+            raise ValueError("Multilingual reconstruction requires the exact audio identity and clip bounds")
+        for key in ("media_sha256", "audio_stream_index", "source_offset_seconds"):
+            if key in audio_identity and audio_identity[key] != lineage[key]:
+                raise ValueError("Multilingual reconstruction audio lineage differs from source media")
+    elif any(value.get("contract_version") is not None
+             for value in (document, frozen_units_document, source_document)):
+        raise ValueError("Multilingual artifacts require the explicit reconstruction contract")
     config = {"split_clauses": True, **(configuration or {})}
     if audio_identity is not None and not isinstance(audio_identity, dict):
         raise ValueError("Audio lineage must be an explicit identity object or null")
@@ -563,10 +607,10 @@ def reconstruct_translation(
     if set(config) != {"split_clauses"} or not isinstance(config["split_clauses"], bool):
         raise ValueError("Only the explicit boolean split_clauses configuration is supported")
     if (
-        document.get("kind") != "translation" or document.get("source_language") not in {"en", "eng"}
+        document.get("kind") != "translation" or (not multilingual and document.get("source_language") not in {"en", "eng"})
         or frozen_units_document.get("kind") != "frozen_translation_units"
-        or frozen_units_document.get("language") not in {"en", "eng"}
-        or source_document.get("language") not in {"en", "eng"}
+        or (not multilingual and frozen_units_document.get("language") not in {"en", "eng"})
+        or (not multilingual and source_document.get("language") not in {"en", "eng"})
     ):
         raise ValueError("Reconstruction requires saved translation and explicit English-only source units")
     if not isinstance(translation_identity, dict) or not re.fullmatch(r"[0-9a-f]{64}", str(translation_identity.get("sha256", ""))):
@@ -602,8 +646,12 @@ def reconstruct_translation(
         target = translated.get("text")
         if not isinstance(target, str) or not target.strip() or translated.get("error"):
             raise ValueError("Reconstruction requires nonempty successful saved target outputs")
-        source_phrases = segment_target_phrases(frozen["text"], **config)
-        target_phrases = segment_target_phrases(target, **config)
+        source_phrases = segment_target_phrases(
+            frozen["text"], **config, **({"language": source_language} if multilingual else {}),
+        )
+        target_phrases = segment_target_phrases(
+            target, **config, **({"language": target_language} if multilingual else {}),
+        )
         for side, phrases in (("s", source_phrases), ("t", target_phrases)):
             for index, phrase in enumerate(phrases):
                 phrase["phrase_id"] = f"{frozen['unit_id']}:{side}{index + 1:06d}"
@@ -660,13 +708,14 @@ def reconstruct_translation(
     _invalidate_unsafe_intervals(result_units)
     result = {
         "schema_version": 1, "kind": "subtitle_reconstruction",
-        "reconstruction_version": VERSION, "configuration": config,
+        "reconstruction_version": MULTILINGUAL_VERSION if multilingual else VERSION, "configuration": config,
+        **({"contract_version": CONTRACT_VERSION} if multilingual else {}),
         "translation_identity": copy.deepcopy(translation_identity),
         "audio_identity": copy.deepcopy(audio_identity),
         "translation_document": copy.deepcopy(document),
         "frozen_units_document": copy.deepcopy(frozen_units_document),
         "source_document": copy.deepcopy(source_document),
-        "language": document.get("language"), "source_language": "en",
+        "language": target_language, "source_language": source_language,
         "units": result_units,
         "content_coverage": {
             "owned_source_characters": source_cursor,

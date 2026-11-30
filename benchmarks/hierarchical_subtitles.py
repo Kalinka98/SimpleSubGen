@@ -15,6 +15,9 @@ from .subtitle_reconstruction import _digest
 from .hierarchical_alignment import CONFIGURATION, CONFIGURATION_SHA256, VERSION as PHRASE_VERSION, _digest as _phrase_digest
 
 VERSION = 'hierarchical-subtitle-timing-v2'
+MULTILINGUAL_VERSION = 'hierarchical-subtitle-timing-multilingual-v1'
+MULTILINGUAL_CONTRACT = 'multilingual-v2'
+MULTILINGUAL_ROUTES = {('it', 'en'), ('it', 'bg'), ('en', 'bg'), ('bg', 'en')}
 READABILITY_JOIN = {'max_adjacent_timing_cues': 3, 'max_source_interval_gap_seconds': 0.25,
                     'selection': 'strictly_reduce_readability_violations_then_fewer_joins'}
 POLICIES = ('source_display', 'source_acoustic')
@@ -60,14 +63,39 @@ def _display_timing(unit: dict, region: dict, duration: float | None) -> dict:
                    source_span=span)
 
 
-def _acoustic_timing(unit: dict, region: dict, duration: float | None, acoustic: dict) -> dict:
+def _asr_group_fragment(record: dict, unit: dict) -> bool:
+    """Recognize only a proven partition of a saved ASR segment at group edges."""
+    original = record.get('original_record')
+    saved = record.get('saved_source_span') or {}
+    part = saved.get('recognition_char_span')
+    span, owned = record.get('canonical_char_span'), unit['owned_source_char_span']
+    if (not isinstance(original, dict) or not isinstance(original.get('text'), str)
+            or not (record.get('source_provenance_validation') or {}).get('valid')
+            or not isinstance(part, list) or len(part) != 2
+            or any(not isinstance(n, int) or isinstance(n, bool) for n in part)
+            or not 0 <= part[0] < part[1] <= len(original['text'])
+            or not isinstance(span, list) or len(span) != 2
+            or record.get('text') != original['text'][slice(*part)]):
+        return False
+    return (part != [0, len(original['text'])]
+            and (part[0] == 0 or span[0] == owned[0])
+            and (part[1] == len(original['text']) or span[1] == owned[1]))
+
+
+def _acoustic_timing(unit: dict, region: dict, duration: float | None, acoustic: dict, *,
+                     source_timing_kind: str = 'forced_alignment_estimate',
+                     allow_asr_ownership_fragments: bool = False) -> dict:
     span = region['source_canonical_char_span']
     words = [w for w in acoustic['words'] if w.get('canonical_char_span')
              and _overlap(span, w['canonical_char_span'])]
-    reasons, warnings, valid = [], [], []
+    reasons, warnings, valid, fragments = [], [], [], []
     for record in unit['source_records']:
         if _overlap(span, record['canonical_char_span']) and record.get('clipped_source_record'):
-            reasons.append('Clipped source wording remains unresolved despite a forced-alignment estimate')
+            if allow_asr_ownership_fragments and _asr_group_fragment(record, unit):
+                fragments.append(record['record_id'])
+                warnings.append('ASR segment is partitioned at an exact owned group boundary; native word bounds supply timing, not unsplit segment edges')
+            else:
+                reasons.append('Clipped source wording remains unresolved despite a forced-alignment estimate')
     text = unit['source_text']
     offset = unit['owned_source_char_span'][0]
     # Validate lexical boundaries explicitly. Interior unmatched/zero words remain
@@ -95,11 +123,13 @@ def _acoustic_timing(unit: dict, region: dict, duration: float | None, acoustic:
     bounds = [(w['start_seconds'], w['end_seconds']) for w in valid]
     if any(b[0] < a[0] or b[1] < a[1] for a, b in zip(bounds, bounds[1:])):
         reasons.append('Native source word bounds reverse temporal order inside the phrase')
-    result = _timing(bounds, reasons, 'forced_alignment_estimate', [],
+    result = _timing(bounds, reasons, source_timing_kind, [],
                      [w['word_id'] for w in words], warnings, source_span=span)
     result['native_source_word_records'] = copy.deepcopy(words)
     result['source_word_timestamps'] = copy.deepcopy(words)
     result['acoustic_artifact_identity'] = copy.deepcopy(acoustic['identity'])
+    if allow_asr_ownership_fragments:
+        result['asr_group_fragment_source_record_ids'] = fragments
     return result
 
 
@@ -159,11 +189,17 @@ def _validate_ownership(unit: dict, proposal: dict) -> None:
 def _validate_acoustic(core: dict, acoustic: dict) -> None:
     canonical = core['source_document'].get('canonical_text', core['source_document'].get('text'))
     digest = hashlib.sha256(canonical.encode()).hexdigest()
+    multilingual = core.get('contract_version') == MULTILINGUAL_CONTRACT
+    source_identity = acoustic.get('source_identity' if multilingual else 'frozen_english_identity', {})
+    if multilingual and (acoustic.get('source_language') != core['source_language']
+            or acoustic.get('source_timing_kind') not in {'native_recognition_word', 'forced_alignment_estimate'}):
+        raise ValueError('Multilingual acoustic evidence requires explicit source language and native timing provenance')
     if (acoustic.get('canonical_text') != canonical or acoustic.get('canonical_text_sha256') != digest
-            or acoustic.get('frozen_english_identity', {}).get('sha256') != core['frozen_units_document']['transcript_sha256']
+            or source_identity.get('sha256') != core['frozen_units_document']['transcript_sha256']
             or acoustic.get('audio_identity', {}).get('sha256') != (core.get('audio_identity') or {}).get('audio_sha256')
             or not (core.get('audio_identity') or {}).get('audio_sha256') or not acoustic.get('identity', {}).get('sha256')):
-        raise ValueError('Acoustic estimates must bind the exact frozen English bytes, canonical text and audio')
+        wording = 'source' if multilingual else 'English'
+        raise ValueError(f'Acoustic estimates must bind the exact frozen {wording} bytes, canonical text and audio')
     seen, previous_end = set(), 0
     for word in acoustic['words']:
         if (not isinstance(word.get('word_id'), int) or isinstance(word['word_id'], bool)
@@ -208,6 +244,9 @@ def _join_cues(cues: list[dict], *, kind: str, reason: str) -> dict:
                     seen.add(word['word_id'])
         timing['native_source_word_records'] = native
         timing['source_word_timestamps'] = copy.deepcopy(native)
+    if any('asr_group_fragment_source_record_ids' in cue['timing'] for cue in cues):
+        timing['asr_group_fragment_source_record_ids'] = list(dict.fromkeys(
+            value for cue in cues for value in cue['timing'].get('asr_group_fragment_source_record_ids', [])))
     joined['component_cue_ids'] = [value for cue in cues for value in cue.get('component_cue_ids', [cue['cue_id']])]
     joined['timing_joins'] = [copy.deepcopy(row) for cue in cues for row in cue.get('timing_joins', [])]
     joined['timing_joins'].append({'kind': kind, 'reason': reason,
@@ -295,9 +334,19 @@ def reconstruct_hierarchical(core: dict, proposals: list[dict], *, policy: str,
                              acoustic: dict | None = None, formatting_configuration: dict | None = None) -> dict:
     if policy not in POLICIES:
         raise ValueError('Select the separately versioned display or acoustic policy explicitly')
-    if (core.get('kind') != 'subtitle_reconstruction' or core.get('source_language') != 'en'
-            or core.get('language') != 'bg'):
-        raise ValueError('An explicitly bound English-to-Bulgarian reconstruction core is required')
+    contract = core.get('contract_version')
+    multilingual = contract == MULTILINGUAL_CONTRACT
+    if contract is not None and not multilingual:
+        raise ValueError('Unknown subtitle reconstruction language contract')
+    if (core.get('kind') != 'subtitle_reconstruction'
+            or (multilingual and (core.get('source_language'), core.get('language')) not in MULTILINGUAL_ROUTES)
+            or (not multilingual and (core.get('source_language'), core.get('language')) != ('en', 'bg'))):
+        wording = 'supported multilingual' if multilingual else 'English-to-Bulgarian'
+        raise ValueError(f'An explicitly bound {wording} reconstruction core is required')
+    if multilingual:
+        from .multilingual_contract import validate_source
+        if validate_source(core['source_document']) != core['source_language']:
+            raise ValueError('Multilingual timing requires the unchanged media-derived ASR source document')
     if [p['input_identity']['unit_id'] for p in proposals] != [u['unit_id'] for u in core['units']]:
         raise ValueError('Every exact source unit must have one hierarchical proposal')
     if policy == 'source_acoustic' and (not acoustic or not isinstance(acoustic.get('words'), list)):
@@ -323,7 +372,9 @@ def reconstruct_hierarchical(core: dict, proposals: list[dict], *, policy: str,
                                  source_span=region['source_canonical_char_span'] or [])
             else:
                 timing = (_display_timing(unit, region, duration) if policy == 'source_display'
-                          else _acoustic_timing(unit, region, duration, acoustic))
+                          else _acoustic_timing(unit, region, duration, acoustic,
+                              source_timing_kind=acoustic['source_timing_kind'] if multilingual else 'forced_alignment_estimate',
+                              allow_asr_ownership_fragments=multilingual))
             cues.append({'cue_id': region['region_id'] + ':draft', 'unit_id': unit['unit_id'],
                          'translation_char_span': copy.deepcopy(region['target_char_span']),
                          'text': region['target_text'], 'target_phrase_ids': region['target_phrase_ids'],
@@ -396,5 +447,11 @@ def reconstruct_hierarchical(core: dict, proposals: list[dict], *, policy: str,
                          'combination': 'shared exact source evidence followed by bounded readability joins of adjacent supported phrases',
                          'readability_joins': copy.deepcopy(READABILITY_JOIN),
                          'retiming': False, 'proportional_allocation': False}}
+    if multilingual:
+        result.update(contract_version=MULTILINGUAL_CONTRACT, version=MULTILINGUAL_VERSION,
+                      source_language=core['source_language'], language=core['language'],
+                      source_identity={'sha256': core['frozen_units_document']['transcript_sha256']},
+                      canonical_source_sha256=hashlib.sha256(core['source_document']['canonical_text'].encode()).hexdigest())
+        result['policy']['version'] = MULTILINGUAL_VERSION
     result['reconstruction_id'] = _digest(result)
     return result

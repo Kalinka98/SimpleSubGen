@@ -658,3 +658,54 @@ playback commands](docs/phase42-hierarchical-reconstruction.md) and
 Stop for review before full episodes, new ASR/translation, terminology-conditioned
 inference or production integration. No holdout access, downloads, reference edits,
 historical overwrites, commits or pushes.
+
+
+## Phase 5.0 — First integrated Italian V2 subtitle pilot
+
+Implemented a thin development runner with explicit multilingual-v2 ASR-source,
+frozen-unit and audio/media lineage contracts. Historical English defaults and
+reviewed translation-only contracts retain their previous behavior. Italian
+language boundaries and direct Italian→English/Bulgarian routing preserve exact
+ownership and reject reference payloads, mismatched identities and unsupported
+routes. No production startup or dependency changes.
+
+Verified the exact original Elisa S02E01 media hash and stream 1, reusing the
+180–240 second PCM artifact with SHA256 2e2080a0a84da20ab4aeb170cd82335ee4adb4ff585729f1762ba6e78f4e794a.
+The saved-recognition downstream pass completed with cached Whisper supplied-text
+alignment, direct EuroLLM NF4 translation and CPU mBERT/SimAlign. Its successful
+GPU artifacts were reused after correcting a CPU virtual-environment launch bug;
+the failed execution and source snapshots remain intact.
+
+The single authorized fresh Whisper run then completed the full pipeline. It
+produces the same 815-character Italian text and two bounded groups (338/477
+characters), with 143 native word estimates captured before reading adjustment.
+Native timing met the fixed operational suitability rule, so no fallback alignment
+was needed. A durable exclusive claim prevents additional fresh recognition.
+All GPU work was sequential, offline and guarded; no model was acquired.
+
+Fresh English/Bulgarian targets retain 816/786 characters exactly. Strict native
+reconstruction times 347/319 (42.52%/40.59%); display extension preserves those
+coverage totals while reducing >20 CPS cues from 4/3 to 2/1 and duration violations
+from 4/3 to 1/1. All exports remain partial, with zero overlaps/temporal reversals
+and mandatory unresolved/provenance sidecars. Correspondence ambiguity remains
+the main blocker; Phase 4.2 coverage does not generalize to this Italian clip.
+
+The source-based AI review finds fewer obvious short-input additions than V1,
+but retains an English participant reversal and Bulgarian tense/grammar failures.
+Italian ASR accuracy remains unknown without an independently verified reference.
+No output, name or terminology was corrected automatically.
+
+The fresh pipeline records 147.132 seconds through local playback preparation,
+before final metadata serialization. Actual worker peak RAM and whole-device GPU
+memory are separated; per-process GPU allocation remains unavailable. All resource
+guards passed. Original-video playback clips preserve exact saved PCM, all twelve
+comparison graphs/cue counts validate, and English/Bulgarian frames were inspected.
+
+All 951 ordinary tests pass on Python 3.12 and 3.14, with two existing opt-in
+model cases skipped. Preservation checks cover 1,193 historical files, original
+media/audio, new manifests and pinned model assets. See [Phase 5.0 artifacts,
+measurements and playback](docs/phase50-integrated-pilot.md).
+
+Stop for review before full episodes, further inference, model acquisition,
+terminology-conditioned translation, automatic correction, holdout use or production
+integration. No historical overwrites, reference edits, commits or pushes.

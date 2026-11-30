@@ -19,6 +19,8 @@ from benchmarks.artifacts import file_identity, read_json
 
 VERSION = "dialogue-reconstruction-v1"
 BOUNDED_VERSION = "bounded-dialogue-v1"
+MULTILINGUAL_VERSION = "dialogue-reconstruction-multilingual-v2"
+MULTILINGUAL_BOUNDED_VERSION = "bounded-dialogue-multilingual-v2"
 STRATEGIES = ("segments", "sentences", "blocks", "context", "bounded")
 _ABBREVIATION = re.compile(r"\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|e\.g|i\.e)\.$", re.IGNORECASE)
 _TERMINAL = re.compile(r"[.!?…]+[\"'’”»\)\]]*(?=\s|$)")
@@ -168,7 +170,7 @@ def _records(document: dict, source_kind: str, canonical: str) -> list[dict]:
     return records
 
 
-def load_dialogue(path: Path) -> dict:
+def load_dialogue(path: Path, *, contract_version: str | None = None) -> dict:
     """Read exactly one explicit English source artifact and fingerprint its bytes.
 
     References are accepted only as the explicit translation source kind. ASR
@@ -179,12 +181,20 @@ def load_dialogue(path: Path) -> dict:
     original = read_json(path)
     if file_identity(path)["sha256"] != identity["sha256"]:
         raise ValueError("Dialogue input changed during loading")
+    from .multilingual_contract import CONTRACT_VERSION, validate_source
+
+    if contract_version not in {None, CONTRACT_VERSION}:
+        raise ValueError("Unknown explicit dialogue contract version")
+    multilingual = contract_version == CONTRACT_VERSION
+    normalized_language = validate_source(original) if multilingual else "en"
     kind = original.get("kind")
     if kind not in {"reference", "transcript", "cross_model_hypothesis"}:
         raise ValueError("Expected an explicit reference, transcript or cross-model hypothesis")
     language = original.get("language", (original.get("original_document") or {}).get("language"))
-    if language not in {"en", "eng"}:
+    if not multilingual and language not in {"en", "eng"}:
         raise ValueError("This initial dialogue experiment accepts English sources only")
+    if not multilingual and original.get("contract_version") is not None:
+        raise ValueError("A multilingual source requires its explicit opt-in dialogue contract")
     split = (original.get("provenance") or {}).get("dataset_split")
     if split is not None and split != "development":
         raise ValueError("Only development source artifacts are supported")
@@ -259,7 +269,11 @@ def load_dialogue(path: Path) -> dict:
     return {
         "schema_version": 1,
         "kind": "dialogue_document",
-        "representation_version": VERSION,
+        "representation_version": MULTILINGUAL_VERSION if multilingual else VERSION,
+        **({"contract_version": CONTRACT_VERSION,
+            "audio_lineage": copy.deepcopy(original["audio_lineage"]),
+            "source_quality_tier": original["source_quality_tier"],
+            "source_provenance": "media_derived_asr"} if multilingual else {}),
         "source_artifact": identity,
         "source_kind": kind,
         "source_identity": {
@@ -270,9 +284,9 @@ def load_dialogue(path: Path) -> dict:
             "candidate_identity": copy.deepcopy(original.get("source_identity")),
             "model_identity": copy.deepcopy(original.get("model_identity")),
             "configuration": copy.deepcopy(original.get("configuration", original.get("settings"))),
-            "quality_tier": original.get("quality_tier"),
+            "quality_tier": original["source_quality_tier"] if multilingual else original.get("quality_tier"),
         },
-        "language": "en",
+        "language": normalized_language,
         "canonical_text": canonical,
         "canonical_text_derivation": derivation,
         "recognition_units": records,
@@ -300,11 +314,17 @@ def _after_space(text: str, position: int) -> int:
     return position
 
 
-def _sentence_boundaries(text: str) -> dict[int, str]:
+def _sentence_boundaries(text: str, language: str | None = None) -> dict[int, str]:
     result = {}
     for match in _TERMINAL.finditer(text):
         fragment = text[: match.end()].rstrip("\"'’”») ]")
-        if _ABBREVIATION.search(fragment) or re.search(r"\b[A-Z]\.$", fragment):
+        if language is None:
+            abbreviation = _ABBREVIATION.search(fragment) or re.search(r"\b[A-Z]\.$", fragment)
+        else:
+            from .multilingual_contract import is_abbreviation
+
+            abbreviation = is_abbreviation(fragment, language)
+        if abbreviation:
             continue
         result[_after_space(text, match.end())] = "sentence_punctuation"
     return result
@@ -447,7 +467,9 @@ def _bounded_units(
     text = document["canonical_text"]
     boundaries = {
         position: "complete_sentence_candidate"
-        for position in _sentence_boundaries(text)
+        for position in _sentence_boundaries(
+            text, document["language"] if document.get("representation_version") == MULTILINGUAL_VERSION else None,
+        )
         if not text[:position].rstrip().rstrip("\"'’”»)]").endswith(("...", "…"))
     }
     boundaries[len(text)] = "end_of_input"
@@ -533,11 +555,15 @@ def reconstruct_dialogue(
     token boundaries. Only genuine mapped native words support acoustic pause
     and duration limits. The explicit segments baseline retains original cues.
     """
-    if (
-        document.get("kind") != "dialogue_document"
-        or document.get("representation_version") != VERSION
-    ):
+    from .multilingual_contract import CONTRACT_VERSION, normalize_language
+
+    multilingual = document.get("representation_version") == MULTILINGUAL_VERSION
+    if (document.get("kind") != "dialogue_document"
+            or document.get("representation_version") not in {VERSION, MULTILINGUAL_VERSION}):
         raise ValueError("Use a versioned dialogue_document produced by load_dialogue")
+    if multilingual and (document.get("contract_version") != CONTRACT_VERSION
+            or normalize_language(document.get("language")) != document["language"]):
+        raise ValueError("Multilingual reconstruction requires its explicit normalized source contract")
     if strategy not in STRATEGIES:
         raise ValueError("Unknown dialogue reconstruction strategy")
     if max_chars is None:
@@ -558,7 +584,7 @@ def reconstruct_dialogue(
     if strategy == "bounded":
         units, boundaries = _bounded_units(source, min_chars, target_chars, max_chars)
     if strategy in {"sentences", "context"}:
-        for position, reason in _sentence_boundaries(text).items():
+        for position, reason in _sentence_boundaries(text, source["language"] if multilingual else None).items():
             boundaries.setdefault(position, reason)
     elif strategy == "segments":
         for record in source["recognition_units"]:
@@ -669,7 +695,8 @@ def reconstruct_dialogue(
         "configuration": config,
         "reconstruction_id": _digest(
             {"source_sha256": source["source_artifact"]["sha256"],
-             "version": BOUNDED_VERSION if strategy == "bounded" else VERSION, **config}
+             "version": (MULTILINGUAL_BOUNDED_VERSION if strategy == "bounded" else MULTILINGUAL_VERSION)
+             if multilingual else BOUNDED_VERSION if strategy == "bounded" else VERSION, **config}
         ),
         "translation_units": units,
         "ownership": {
@@ -693,5 +720,6 @@ def reconstruct_dialogue(
             if strategy == "bounded" else
             "Mapped native words only; coarse/untimed sources use character bounds"
         ),
-        **({"grouping_version": BOUNDED_VERSION} if strategy == "bounded" else {}),
+        **({"grouping_version": MULTILINGUAL_BOUNDED_VERSION if multilingual else BOUNDED_VERSION}
+           if strategy == "bounded" else {}),
     }

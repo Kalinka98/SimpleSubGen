@@ -188,6 +188,11 @@ def parser() -> argparse.ArgumentParser:
     phrase_evaluation.add_argument("--judgments", required=True, type=Path)
     phrase_evaluation.add_argument("--predictions", required=True, type=Path)
     phrase_evaluation.add_argument("--output-root", required=True, type=Path)
+    integrated = commands.add_parser("integrated-pilot", help="One bounded original-Italian V2 subtitle pilot")
+    integrated.add_argument("--recognition", required=True, choices=("saved-v1", "fresh-whisper"))
+    integrated.add_argument("--previous-pilot", type=Path)
+    integrated.add_argument("--reuse-stages", type=Path)
+    integrated.add_argument("--output-root", required=True, type=Path)
     refinement = commands.add_parser("translation-refinement-prepare", help="Prepare twenty source-only translation jobs without inference")
     refinement.add_argument("--plan", required=True, type=Path, help="Exact original thirty-job preparation")
     refinement.add_argument("--output-root", required=True, type=Path)
@@ -457,6 +462,12 @@ def main(argv: list[str] | None = None) -> int:
 
             output = evaluate_phrase_policies(args.input_packet, args.judgments, args.predictions, args.output_root)
             print(f"Phrase correspondence evaluation: {output}")
+            return 0
+        if args.command == "integrated-pilot":
+            from .integrated_pilot import run_pilot
+
+            output = run_pilot(args.recognition, args.output_root, previous_pilot=args.previous_pilot, reuse_stages=args.reuse_stages)
+            print(f"Integrated Italian pilot: {output}")
             return 0
         if args.command == "translation-refinement-prepare":
             from .translation_refinement import prepare_refinement
