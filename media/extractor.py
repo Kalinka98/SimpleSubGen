@@ -59,70 +59,67 @@ class AudioExtractor:
 
         temp_dir = Path(tempfile.mkdtemp())
 
-        chunks = []
+        try:
+            chunks = []
 
-        for index, position in enumerate(positions):
-            start = max(
-                0,
-                duration * position - sample_duration / 2,
-            )
+            for index, position in enumerate(positions):
+                start = max(0, duration * position - sample_duration / 2)
+                chunk = temp_dir / f"chunk_{index}.wav"
+                subprocess.run(
+                    [
+                        "ffmpeg",
+                        "-nostdin",
+                        "-y",
+                        "-ss",
+                        str(start),
+                        "-i",
+                        str(audio),
+                        "-t",
+                        str(sample_duration),
+                        "-ac",
+                        "1",
+                        "-ar",
+                        "16000",
+                        str(chunk),
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=True,
+                )
+                chunks.append(chunk)
 
-            chunk = temp_dir / f"chunk_{index}.wav"
-
+            output = temp_dir / "language_sample.wav"
+            concat_file = temp_dir / "concat.txt"
+            with concat_file.open("w", encoding="utf-8") as f:
+                for chunk in chunks:
+                    f.write(f"file '{chunk.name}'\n")
             subprocess.run(
                 [
                     "ffmpeg",
+                    "-nostdin",
                     "-y",
-                    "-ss",
-                    str(start),
+                    "-f",
+                    "concat",
+                    "-safe",
+                    "0",
                     "-i",
-                    str(audio),
-                    "-t",
-                    str(sample_duration),
+                    str(concat_file),
                     "-ac",
                     "1",
                     "-ar",
                     "16000",
-                    str(chunk),
+                    str(output),
                 ],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 check=True,
             )
-
-            chunks.append(chunk)
-
-        output = temp_dir / "language_sample.wav"
-
-        concat_file = temp_dir / "concat.txt"
-
-        with concat_file.open("w", encoding="utf-8") as f:
-            for chunk in chunks:
-                f.write(f"file '{chunk.as_posix()}'\n")
-
-        subprocess.run(
-            [
-                "ffmpeg",
-                "-y",
-                "-f",
-                "concat",
-                "-safe",
-                "0",
-                "-i",
-                str(concat_file),
-                "-ac",
-                "1",
-                "-ar",
-                "16000",
-                str(output),
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=True,
-        )
-        sample_duration = self._get_duration(output)
-        logger.media(f"Extracted sample audio with duration: {sample_duration}")
-        return output
+            sample_duration = self._get_duration(output)
+            logger.media(f"Extracted sample audio with duration: {sample_duration}")
+            return output
+        except BaseException:
+            self.cleanup(temp_dir)
+            raise
 
     def extract(
         self,
@@ -142,27 +139,36 @@ class AudioExtractor:
 
         command = [
             "ffmpeg",
+            "-nostdin",
             "-y",
             "-i",
             str(filepath),
             "-map",
             f"0:{track.index}",
             "-vn",
+            "-ac",
+            "1",
+            "-ar",
+            "16000",
             "-acodec",
             "pcm_s16le",
             str(output),
         ]
 
-        with self.console.status(
-            "[bold green]Extracting audio track...",
-            spinner="dots",
-        ):
-            subprocess.run(
-                command,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=True,
-            )
+        try:
+            with self.console.status(
+                "[bold green]Extracting audio track...",
+                spinner="dots",
+            ):
+                subprocess.run(
+                    command,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=True,
+                )
+        except BaseException:
+            self.cleanup(output)
+            raise
         logger.success("Audio Track successfully extracted")
         return output
 
@@ -179,5 +185,5 @@ class AudioExtractor:
                 elif path.is_dir():
                     shutil.rmtree(path)
 
-        except PermissionError:
+        except OSError:
             logger.warning(f"Could not remove temporary file: {filepath}")

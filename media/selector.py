@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from config.loader import load_config
 from core.logger import logger
 from media.models import AudioTrack
@@ -60,7 +62,7 @@ class AudioSelector:
 
         # Original audio
         for word in self.ORIGINAL_WORDS:
-            if word in title:
+            if re.search(rf"\b{re.escape(word)}\b", title):
                 score += 20
                 break
 
@@ -79,17 +81,17 @@ class AudioSelector:
 
         # Negative signals
         for word in self.COMMENTARY_WORDS:
-            if word in title:
+            if re.search(rf"\b{re.escape(word)}\b", title):
                 score -= 200
                 break
 
         for word in self.DESCRIPTION_WORDS:
-            if word in title:
+            if re.search(rf"\b{re.escape(word)}\b", title):
                 score -= 200
                 break
 
         for word in self.HEARING_IMPAIRED_WORDS:
-            if word in title:
+            if re.search(rf"\b{re.escape(word)}\b", title):
                 score -= 100
                 break
 

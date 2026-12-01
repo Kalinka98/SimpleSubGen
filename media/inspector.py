@@ -49,7 +49,12 @@ class MediaInspector:
 
             raw_language = tags.get("language")
 
-            language = get_language(raw_language) if raw_language else None
+            language = None
+            if raw_language:
+                try:
+                    language = get_language(raw_language)
+                except ValueError:
+                    logger.media(f"Unknown audio language tag: {raw_language}")
 
             tracks.append(
                 AudioTrack(

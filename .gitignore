@@ -29,3 +29,6 @@ Thumbs.db
 *.srt
 
 models/
+
+# Local benchmark media derivatives, transcripts, references and reports
+/data/benchmarks/

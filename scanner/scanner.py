@@ -2,6 +2,7 @@ from pathlib import Path
 
 from core.languages import Language
 from core.logger import logger
+from database.constants import PENDING
 from job_queue.manager import QueueManager
 from scanner.media import (
     has_ai_subtitle,
@@ -37,21 +38,12 @@ class MediaScanner:
                 continue
 
             discovered += 1
-            existing = False
-
-            for language in self.languages:
-                if has_ai_subtitle(file, language, self.suffix):
-                    existing = True
-                    break
-
-            if existing:
-                job = self.queue.add_file(str(file))
-                skipped += 1
-                self.queue.skip(
-                    job.id,
-                    "AI subtitle already exists",
-                )
-            else:
+            needs_subtitles = not all(
+                has_ai_subtitle(file, language, self.suffix) for language in self.languages
+            )
+            job = self.queue.add_file(str(file), needs_subtitles=needs_subtitles)
+            if job.status == PENDING:
                 queued += 1
-                self.queue.add_file(str(file))
+            else:
+                skipped += 1
         return discovered, queued, skipped

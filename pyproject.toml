@@ -1,6 +1,6 @@
 [project]
 name = "simplesubgen"
-version = "1.0.1"
+version = "1.1.0"
 description = "Offline AI subtitle generator for media libraries."
 readme = "README.md"
 requires-python = ">=3.12"

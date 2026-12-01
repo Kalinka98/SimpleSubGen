@@ -1,11 +1,12 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from config.defaults import DEFAULT_TRANSLATION_BATCH_SIZE
 from core.languages import Language
 
 
 class MediaConfig(BaseModel):
-    media_folders: list[str]
-    scanner_interval: int
+    media_folders: list[str] = Field(min_length=1)
+    scanner_interval: int = Field(gt=0)
 
 
 class WhisperConfig(BaseModel):
@@ -15,10 +16,11 @@ class WhisperConfig(BaseModel):
 
 class NLLBConfig(BaseModel):
     model: str
+    batch_size: int = Field(default=DEFAULT_TRANSLATION_BATCH_SIZE, ge=1)
 
 
 class LanguageConfig(BaseModel):
-    targets: list[Language]
+    targets: list[Language] = Field(min_length=1)
     preferred_audio_languages: list[Language]
 
 
