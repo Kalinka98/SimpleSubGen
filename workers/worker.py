@@ -99,7 +99,7 @@ class Worker:
             elapsed = time.perf_counter() - start
             logger.success(f"Completed {job.filepath}, time elapsed: {elapsed:.1f}s")
 
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - Persist file failures and continue the queue.
             logger.error(f"{job.filepath} failed: {exc}")
 
             self.queue.fail(

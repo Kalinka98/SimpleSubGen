@@ -197,6 +197,17 @@ video eligible again. Failed jobs retry on later scans, up to three attempts.
 Subtitle files are published atomically after a complete write. Existing databases
 receive lookup indexes automatically on startup; existing jobs are preserved.
 
+## Development checks
+
+```bash
+uv lock
+uv run ruff check .
+uv run pytest
+```
+
+The tests use temporary databases and media, with model inference mocked so no GPU
+or model downloads are required. The FFmpeg integration test skips if FFmpeg is unavailable.
+
 ## Credits
 
 - [Subgen](https://github.com/McCloudS/subgen), the original project that inspired SimpleSubGen

@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from database.constants import (
     COMPLETED,
     FAILED,
@@ -8,7 +6,7 @@ from database.constants import (
     PROCESSING,
     SKIPPED,
 )
-from database.models import SubtitleJob
+from database.models import SubtitleJob, local_now
 
 
 class QueueManager:
@@ -83,8 +81,8 @@ class QueueManager:
                 return None
 
             job.status = PROCESSING
-            job.started_at = datetime.now()
-            job.updated_at = datetime.now()
+            job.started_at = local_now()
+            job.updated_at = local_now()
             job.attempts += 1
             session.commit()
 
@@ -102,8 +100,8 @@ class QueueManager:
                 job.status = COMPLETED
                 job.error = None
                 job.skip_reason = None
-                job.completed_at = datetime.now()
-                job.updated_at = datetime.now()
+                job.completed_at = local_now()
+                job.updated_at = local_now()
                 session.commit()
 
     def fail(
@@ -120,7 +118,7 @@ class QueueManager:
 
             if job:
                 job.status = FAILED
-                job.updated_at = datetime.now()
+                job.updated_at = local_now()
                 job.error = error
                 session.commit()
 
@@ -144,6 +142,6 @@ class QueueManager:
 
             job.status = SKIPPED
             job.skip_reason = reason
-            job.updated_at = datetime.now()
+            job.updated_at = local_now()
 
             session.commit()
