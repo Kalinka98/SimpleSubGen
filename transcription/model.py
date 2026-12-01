@@ -20,6 +20,7 @@ MIN_GAP = 0.05
 class FasterWhisperModel:
     def __init__(self) -> None:
         self._model: Any | None = None
+        self._parked = False
         self.config = load_config()
 
     @property
@@ -28,6 +29,13 @@ class FasterWhisperModel:
 
     def load(self) -> None:
         if self.loaded:
+            if self._parked:
+                try:
+                    self._model.model.load_model()
+                except Exception:
+                    self.unload()
+                    raise
+                self._parked = False
             return
 
         self._model = load_faster_whisper(
@@ -36,12 +44,23 @@ class FasterWhisperModel:
             compute_type="float16",
         )
 
+    def park(self) -> None:
+        """Keep the weights in RAM while translation uses the GPU."""
+        if self.loaded and not self._parked and self.config.whisper.device.startswith("cuda"):
+            try:
+                self._model.model.unload_model(to_cpu=True)
+            except Exception:
+                self.unload()
+                raise
+            self._parked = True
+
     def unload(self) -> None:
         if self._model is None:
             return
 
         del self._model
         self._model = None
+        self._parked = False
 
         gc.collect()
 

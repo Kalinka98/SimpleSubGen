@@ -18,12 +18,13 @@ class Runner:
 
     def start(self):
 
-        while True:
-            job = self.queue.get_next_job()
-
-            if job is None:
-                time.sleep(5)
-
-                continue
-
-            self.worker.process_job(job)
+        try:
+            while True:
+                job = self.queue.get_next_job()
+                if job is None:
+                    self.worker.unload_models()
+                    time.sleep(5)
+                    continue
+                self.worker.process_job(job)
+        finally:
+            self.worker.unload_models()

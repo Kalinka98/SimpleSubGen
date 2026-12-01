@@ -4,7 +4,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from core.logger import logger
-from database.models import Base
+from database.models import Base, SubtitleJob
 
 
 def create_database(config):
@@ -21,6 +21,10 @@ def create_database(config):
     engine = create_engine(f"sqlite:///{db_path}")
 
     Base.metadata.create_all(engine)
+
+    # create_all does not add indexes to tables from earlier versions.
+    for index in SubtitleJob.__table__.indexes:
+        index.create(engine, checkfirst=True)
 
     Session = sessionmaker(
         bind=engine,

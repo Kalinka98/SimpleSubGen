@@ -16,21 +16,29 @@ class WhisperTranscriber:
         self._model = FasterWhisperModel()
 
     def __enter__(self) -> Self:
-        logger.transcribe("Loading Whisper model...")
-        self._model.load()
-
+        self.load()
         return self
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
-        logger.transcribe("Unloading Whisper model...")
+        self.unload()
+
+    def load(self) -> None:
+        if not self._model.loaded:
+            logger.transcribe("Loading Whisper model...")
+        self._model.load()
+
+    def park(self) -> None:
+        self._model.park()
+
+    def unload(self) -> None:
+        if self._model.loaded:
+            logger.transcribe("Unloading Whisper model...")
         self._model.unload()
 
     def detect_language(self, filepath: str | Path) -> Language:
         filepath = Path(filepath)
         if not self._model.loaded:
-            raise RuntimeError(
-                "Whisper model is not loaded. Use WhisperTranscriber as a context manager."
-            )
+            raise RuntimeError("Whisper model is not loaded. Call load() or use a context manager.")
 
         start = time.perf_counter()
 
@@ -51,7 +59,6 @@ class WhisperTranscriber:
         except Exception as exc:
             logger.error(f"Language detection failed for {filepath.name}: {exc}")
             raise
-        return
 
     def transcribe(
         self, filepath: str | Path, language: Language | None = None
@@ -59,9 +66,7 @@ class WhisperTranscriber:
         filepath = Path(filepath)
 
         if not self._model.loaded:
-            raise RuntimeError(
-                "Whisper model is not loaded. Use WhisperTranscriber as a context manager."
-            )
+            raise RuntimeError("Whisper model is not loaded. Call load() or use a context manager.")
 
         start = time.perf_counter()
 

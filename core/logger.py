@@ -9,7 +9,7 @@ class Logger:
 
     def _time(self):
 
-        return datetime.now()
+        return datetime.now().astimezone()
 
     def _log(
         self,

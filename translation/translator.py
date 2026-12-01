@@ -20,10 +20,7 @@ class NLLBTranslator:
         self.console = Console()
 
     def __enter__(self) -> Self:
-        logger.translate("Loading NLLB translation model...")
-
-        self._model.load()
-
+        self.load()
         return self
 
     def __exit__(
@@ -33,8 +30,19 @@ class NLLBTranslator:
         traceback,
     ) -> None:
 
-        logger.translate("Unloading NLLB translation model...")
+        self.unload()
 
+    def load(self) -> None:
+        if not self._model.loaded:
+            logger.translate("Loading NLLB translation model...")
+        self._model.load()
+
+    def park(self) -> None:
+        self._model.park()
+
+    def unload(self) -> None:
+        if self._model.loaded:
+            logger.translate("Unloading NLLB translation model...")
         self._model.unload()
 
     def translate(

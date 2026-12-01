@@ -15,6 +15,7 @@ language, it translates the transcript with Meta's NLLB model.
 - Recursive scanning of movie and TV libraries
 - Periodic rescans for newly added media
 - Persistent SQLite job state and recovery after restarts
+- Model reuse across queued files, with automatic release when the queue drains
 - NVIDIA GPU acceleration
 - Docker and local Python workflows
 
@@ -36,6 +37,12 @@ language, it translates the transcript with Meta's NLLB model.
 SimpleSubGen currently loads both transcription and translation models in half precision, so an
 NVIDIA GPU is the supported runtime. The first processed file can take longer while the models are
 downloaded.
+
+Models are loaded lazily and their weights remain in RAM while jobs are queued.
+When a file needs translation, Whisper moves to CPU memory while NLLB uses the GPU;
+the next transcription restores Whisper without reading its checkpoint again.
+Both models are released when the queue drains or the worker exits. Processing stays
+sequential, with one active model on the GPU at a time.
 
 ## Quick start with Docker
 
@@ -141,11 +148,12 @@ file. Individual paths cannot contain commas because comma-separated values are 
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `MEDIA_PATHS` | — | Comma-separated media directories scanned recursively. The Docker Compose examples set this to `/movies,/tvshows`. |
+| `MEDIA_PATHS` | `/movies,/tvshows` | Comma-separated media directories scanned recursively. |
 | `SCANNER_INTERVAL` | `60` | Minutes between scans. A scheduled scan waits until no jobs are pending or processing. |
 | `WHISPER_MODEL` | `large-v3` | faster-whisper model name or compatible local model path. |
 | `WHISPER_DEVICE` | `cuda` | Device used by both Whisper and NLLB. |
 | `NLLB_MODEL` | `facebook/nllb-200-distilled-600M` | Hugging Face NLLB model name or compatible local path. |
+| `TRANSLATION_BATCH_SIZE` | `8` | Subtitle segments translated together. Reduce to `1` for the lowest translation GPU memory use. |
 | `TARGET_LANGUAGES` | `en` | Comma-separated subtitle languages. |
 | `PREFERRED_AUDIO_LANGUAGE` | `en` | Comma-separated languages favored during audio-track selection. |
 | `DATABASE_PATH` | `/data/simplesubgen.db` | SQLite database used to persist job state. |
@@ -180,6 +188,25 @@ Movie.ai.en.srt
 
 Multiple target languages produce one file per language, such as `Movie.ai.en.srt` and
 `Movie.ai.fr.srt`.
+
+Scans skip a video only when all requested subtitle files exist. Missing languages
+are generated without rewriting existing subtitles, including after an interrupted
+multilingual job. Removing an output or adding a target language makes a completed
+video eligible again. Failed jobs retry on later scans, up to three attempts.
+
+Subtitle files are published atomically after a complete write. Existing databases
+receive lookup indexes automatically on startup; existing jobs are preserved.
+
+## Development checks
+
+```bash
+uv lock
+uv run ruff check .
+uv run pytest
+```
+
+The tests use temporary databases and media, with model inference mocked so no GPU
+or model downloads are required. The FFmpeg integration test skips if FFmpeg is unavailable.
 
 ## Credits
 

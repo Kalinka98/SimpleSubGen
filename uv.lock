@@ -1140,7 +1140,7 @@ wheels = [
 
 [[package]]
 name = "simplesubgen"
-version = "0.1.0"
+version = "1.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "ctranslate2" },

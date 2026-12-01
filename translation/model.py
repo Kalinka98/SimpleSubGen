@@ -17,6 +17,7 @@ class NLLBModel:
     def __init__(self) -> None:
         self._model = None
         self._tokenizer = None
+        self._parked = False
         self.config = load_config()
 
     @property
@@ -25,18 +26,38 @@ class NLLBModel:
 
     def load(self) -> None:
         if self.loaded:
+            if self._parked:
+                try:
+                    self._model.to(self.config.whisper.device)
+                except Exception:
+                    self.unload()
+                    raise
+                self._parked = False
             return
 
-        self._tokenizer = AutoTokenizer.from_pretrained(self.config.nllb.model)
+        try:
+            self._tokenizer = AutoTokenizer.from_pretrained(self.config.nllb.model)
+            self._model = AutoModelForSeq2SeqLM.from_pretrained(
+                self.config.nllb.model, dtype=torch.float16, use_safetensors=True
+            )
+            self._model.to(self.config.whisper.device)
+        except Exception:
+            self.unload()
+            raise
 
-        self._model = AutoModelForSeq2SeqLM.from_pretrained(
-            self.config.nllb.model, dtype=torch.float16, use_safetensors=True
-        )
-
-        self._model.to(self.config.whisper.device)
+    def park(self) -> None:
+        """Keep the weights in RAM while transcription uses the GPU."""
+        if self.loaded and not self._parked and self.config.whisper.device.startswith("cuda"):
+            try:
+                self._model.to("cpu")
+            except Exception:
+                self.unload()
+                raise
+            self._parked = True
+            torch.cuda.empty_cache()
 
     def unload(self) -> None:
-        if not self.loaded:
+        if self._model is None and self._tokenizer is None:
             return
 
         del self._model
@@ -44,6 +65,7 @@ class NLLBModel:
 
         self._model = None
         self._tokenizer = None
+        self._parked = False
 
         gc.collect()
 
@@ -67,30 +89,35 @@ class NLLBModel:
 
         translated_segments = []
 
-        for segment in segments:
+        batch_size = self.config.nllb.batch_size
+        target_token_id = self._tokenizer.convert_tokens_to_ids(target)
+        for offset in range(0, len(segments), batch_size):
+            batch = segments[offset : offset + batch_size]
             inputs = self._tokenizer(
-                segment.text,
+                [segment.text for segment in batch],
                 return_tensors="pt",
+                padding=True,
                 truncation=True,
             ).to(self.config.whisper.device)
 
             translated = self._model.generate(
                 **inputs,
-                forced_bos_token_id=(self._tokenizer.convert_tokens_to_ids(target)),
+                forced_bos_token_id=target_token_id,
                 max_length=512,
             )
 
-            text = self._tokenizer.decode(
-                translated[0],
+            texts = self._tokenizer.batch_decode(
+                translated,
                 skip_special_tokens=True,
             )
 
-            translated_segments.append(
-                Segment(
-                    start=segment.start,
-                    end=segment.end,
-                    text=text,
+            for segment, text in zip(batch, texts, strict=True):
+                translated_segments.append(
+                    Segment(
+                        start=segment.start,
+                        end=segment.end,
+                        text=text,
+                    )
                 )
-            )
 
         return translated_segments
